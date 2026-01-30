@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body {
+      width: 520px;
+      padding: 15px;
+      font-family: 'Segoe UI', sans-serif;
+      background-color: #f9f9f9;
+    }
+    .product-card {
+      background: white;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+    }
+    .product-card img {
+      max-width: 100%;
+      max-height: 150px;
+      object-fit: contain;
+      margin-bottom: 10px;
+    }
+    h4 { margin: 10px 0 5px; color: #333; font-size: 14px; }
+    .price { color: #2ecc71; font-weight: bold; font-size: 16px; margin: 5px 0; }
+    .status { font-size: 12px; color: #666; margin-bottom: 10px; }
+    .meta-info { font-size: 12px; color: #555; margin: 2px 0; }
+    .calc-box {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid #eee;
+      text-align: left;
+    }
+    .calc-box label { display: block; font-size: 12px; color: #333; margin-bottom: 5px; }
+    .calc-box input {
+      width: 100%;
+      padding: 5px;
+      margin-bottom: 8px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      box-sizing: border-box;
+    }
+    textarea {
+      width: 100%;
+      padding: 5px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      box-sizing: border-box;
+      font-family: inherit;
+      resize: vertical;
+    }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 11px; text-align: left; }
+    th, td { border: 1px solid #ddd; padding: 4px; }
+    th { background-color: #f2f2f2; }
+    .specs-title { margin: 10px 0 5px; font-size: 13px; color: #333; font-weight: bold; text-align: left; }
+
+    /* Estilos para Imagens */
+    .main-image-wrapper {
+      text-align: center;
+      margin-bottom: 15px;
+      padding: 10px;
+      border: 1px dashed #ccc;
+      border-radius: 4px;
+      background: #fff;
+    }
+    .main-image-wrapper img {
+      max-width: 100%;
+      max-height: 180px;
+      object-fit: contain;
+    }
+    .main-label {
+      font-size: 12px;
+      font-weight: bold;
+      color: #4285f4;
+      margin-bottom: 5px;
+      display: block;
+    }
+    .sortable-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 15px;
+      padding: 8px;
+      background: #f0f0f0;
+      border-radius: 4px;
+    }
+    .sortable-item {
+      width: 60px;
+      height: 60px;
+      border: 2px solid #fff;
+      border-radius: 4px;
+      cursor: grab;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+      overflow: hidden;
+      position: relative;
+    }
+    .sortable-item:hover {
+      border-color: #4285f4;
+    }
+    .sortable-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none; /* Evita interferência no drag */
+    }
+    .sortable-item.dragging {
+      opacity: 0.4;
+      border-color: #999;
+    }
+
+    /* Estilos do Acordeão */
+    .accordion {
+      margin-top: 15px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      background: #fff;
+    }
+    .accordion-item {
+      border-bottom: 1px solid #ddd;
+    }
+    .accordion-item:last-child {
+      border-bottom: none;
+    }
+    .accordion-header {
+      padding: 10px;
+      background: #f9f9f9;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      user-select: none;
+    }
+    .accordion-header:hover { background: #f1f1f1; }
+    .accordion-header.active { background: #e8f0fe; color: #1a73e8; }
+    .accordion-header::after { content: '+'; font-size: 14px; font-weight: normal; }
+    .accordion-header.active::after { content: '-'; }
+    .accordion-content { display: none; padding: 10px; background: #fff; }
+    .accordion-content.open { display: block; }
+    
+    /* Ajuste para remover bordas duplicadas dentro do acordeão */
+    .accordion-content .calc-box { border-top: none; margin-top: 0; padding-top: 0; }
+
+    /* Rodapé Fixo */
+    body { padding-bottom: 140px; } /* Espaço para o rodapé */
+    .footer {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      background: #fff;
+      border-top: 1px solid #ccc;
+      padding: 10px;
+      box-shadow: 0 -2px 5px rgba(0,0,0,0.1);
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      box-sizing: border-box;
+    }
+  </style>
+</head>
+<body>
+  <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #eee;">
+    <div style="display: flex; align-items: center;">
+      <img src="icons/iconUP32.png" alt="WeDrop" style="width: 24px; height: 24px; margin-right: 8px;">
+      <h3 style="margin: 0; font-size: 16px; color: #333;">UpDrop Extractor</h3>
+    </div>
+    <button id="btn-back-menu" style="background: none; border: none; cursor: pointer; font-size: 20px; padding: 0;" title="Voltar ao Menu">🏠</button>
+  </div>
+  <div id="status" class="status">Carregando dados...</div>
+  
+  <div id="product-card" class="product-card" style="display: none;">
+    <img id="prod-img" src="" alt="Produto">
+    <h4 id="prod-title"></h4>
+
+    <div class="calc-box">
+      <label>Título (Max 60): <input type="text" id="title-input" maxlength="60"></label>
+    </div>
+
+    <div class="calc-box" id="family-name-container" style="display: none;">
+      <label>Família do Produto (Max 120): <input type="text" id="family-name-input" maxlength="120"></label>
+    </div>
+
+    <div id="prod-sku" class="meta-info"></div>
+    <div id="prod-ean" class="meta-info"></div>
+    <p id="prod-price" class="price"></p>
+    
+    <div class="calc-box">
+      <label>Majorar %: <input type="number" id="markup-input" step="0.1"></label>
+      <label>Valor Venda - Frete PAGO pelo COMPRADOR: <input type="text" id="sale-price-input"></label>
+      <label>Valor Venda - Frete GRÁTIS para o COMPRADOR: <input type="text" id="sale-price-free-shipping-input"></label>
+      <label>Tipo de anúncio: <select id="listing_type_id" style="width: 100%; padding: 5px; border: 1px solid #ccc; border-radius: 4px;"></select></label>
+    </div>
+
+    <div class="calc-box">
+      <label>Descrição:</label>
+      <textarea id="description-input" rows="4"></textarea>
+    </div>
+
+    <div class="calc-box">
+      <label>ID Categoria ML: <input type="text" id="category-input" placeholder="Ex: MLB123456"></label>
+      <button id="btn-predict-cat" style="width: 100%; margin-top: 5px; padding: 5px; background-color: #eee; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">Predizer Categoria</button>
+    </div>
+
+    <!-- Acordeão -->
+    <div class="accordion">
+      <!-- 1. Atributos Obrigatórios -->
+      <div class="accordion-item">
+        <div class="accordion-header active">Atributos Obrigatórios</div>
+        <div class="accordion-content open">
+          <div id="attributes-container" style="display: none;">
+            <div id="dynamic-attributes"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Atributos Opcionais -->
+      <div class="accordion-item">
+        <div class="accordion-header active">Atributos Opcionais</div>
+        <div class="accordion-content open">
+          <div id="optional-attributes-container" style="display: none;">
+            <div id="dynamic-optional-attributes"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Dados Fiscais -->
+      <div class="accordion-item">
+        <div class="accordion-header active">Dados Fiscais</div>
+        <div class="accordion-content open">
+          <div id="fiscal-container" class="calc-box">
+            <label>NCM: <input type="text" id="fiscal-ncm"></label>
+            
+            <label>Tipo de Origem:
+              <select id="fiscal-origin-type" style="width: 100%; padding: 5px; margin-bottom: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                <option value="manufacturer">Fabricação Própria (Manufacturer)</option>
+                <option value="reseller">Revenda (Reseller)</option>
+                <option value="imported">Importado (Imported)</option>
+              </select>
+            </label>
+            
+            <label>Detalhe Origem:
+              <select id="fiscal-origin-detail" style="width: 100%; padding: 5px; margin-bottom: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                <option value="0">0 - Nacional: mercadoria nacional.</option>
+                <option value="1">1 - Estrangeira - Importação direta.</option>
+                <option value="2">2 - Estrangeira - Adquirida no mercado interno.</option>
+                <option value="3">3 - Nacional - Conteúdo de Importação superior a 40% e inferior ou igual a 70%.</option>
+                <option value="4">4 - Nacional - Produção em conformidade com processos produtivos básicos (PPB).</option>
+                <option value="5">5 - Nacional - Conteúdo de Importação inferior ou igual a 40%.</option>
+                <option value="6">6 - Estrangeira - Importação direta, sem similar nacional.</option>
+                <option value="7">7 - Estrangeira - Adquirida no mercado interno, sem similar nacional.</option>
+                <option value="8">8 - Nacional - Conteúdo de Importação superior a 70%.</option>
+              </select>
+            </label>
+            
+            <!-- Campos condicionais baseados no Regime -->
+            <div id="fiscal-simples" style="display:none;">
+              <label>CSOSN:
+                <select id="fiscal-csosn" style="width: 100%; padding: 5px; margin-bottom: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                  <option value="101">101 - Tributada pelo Simples Nacional com permissão de crédito. (Comprador empresa)</option>
+                  <option value="102">102 - Tributada pelo Simples Nacional sem permissão de crédito. (Venda consumidor)</option>
+                  <option value="103">103 - Isenção do ICMS no Simples Nacional para faixa de receita bruta.</option>
+                  <option value="201">201 - Tributada pelo Simples Nacional com permissão de crédito e com cobrança de ICMS por ST.</option>
+                  <option value="202">202 - Tributada pelo Simples Nacional sem permissão de crédito e com cobrança de ICMS por ST.</option>
+                  <option value="203">203 - Isenção do ICMS no Simples Nacional para faixa de receita bruta com cobrança de ICMS por ST.</option>
+                  <option value="300">300 - Imune: Usado para livros, jornais, periódicos ou exportação.</option>
+                  <option value="400">400 - Não tributada pelo Simples Nacional: Operações que não geram ICMS no Simples.</option>
+                  <option value="500">500 - ICMS cobrado anteriormente por substituição tributária (substituído) ou por antecipação</option>
+                  <option value="900">900 - Outros: Casos que não se enquadram nos códigos anteriores.</option>
+                </select>
+              </label>
+            </div>
+            <div id="fiscal-normal" style="display:none;">
+              <label>ID Regra Tributária: <input type="text" id="fiscal-tax-rule"></label>
+            </div>
+
+            <label>CEST: <input type="text" id="fiscal-cest"></label>
+            <label>FCI (Origem 3, 5 ou 8): <input type="text" id="fiscal-fci"></label>
+            <label>Peso Líquido (kg): <input type="number" step="0.001" id="fiscal-net-weight"></label>
+            <label>Peso Bruto (kg): <input type="number" step="0.001" id="fiscal-gross-weight"></label>
+            <label>Cód. Anvisa (ou ISENTO): <input type="text" id="fiscal-anvisa"></label>
+            <label>Motivo Isenção Anvisa: <input type="text" id="fiscal-exemption"></label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="specs-container" style="display: none;">
+      <div class="specs-title">Especificações Técnicas</div>
+      <table id="specs-table"><tbody></tbody></table>
+      
+      <div class="calc-box">
+        <label style="font-weight: bold; margin-bottom: 5px;">Dimensões do Pacote:</label>
+        <label>Altura (cm): <input type="number" id="pkg-height" step="0.1"></label>
+        <label>Largura (cm): <input type="number" id="pkg-width" step="0.1"></label>
+        <label>Comprimento (cm): <input type="number" id="pkg-length" step="0.1"></label>
+        <label>Peso (g): <input type="number" id="pkg-weight" step="1"></label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rodapé Fixo -->
+  <div class="footer">
+    <button id="btn-post-ml" style="width: 100%; padding: 10px; background-color: #ffe600; color: #333; border: none; border-radius: 4px; font-weight: bold; cursor: pointer;">Cadastrar no MercadoLivre</button>
+    <div id="ml-status" style="margin-top: 5px; font-size: 12px; text-align: center;"></div>
+    <button id="btn-retry-desc" style="width: 100%; padding: 5px; background-color: #e67e22; color: white; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; display: none;">Tentar Novamente Descrição</button>
+    <button id="btn-retry-fiscal" style="width: 100%; padding: 5px; background-color: #e67e22; color: white; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; display: none;">Tentar Novamente Dados Fiscais</button>
+    <button id="btn-open-ml" style="width: 100%; padding: 10px; background-color: #2ecc71; color: white; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; display: none;">Abrir no Mercado Livre</button>
+  </div>
+
+  <script src="auth.js"></script>
+  <script src="ml_api_helper.js"></script>
+  <script src="product_popup.js"></script>
+
+  <!-- Modal Tooltip -->
+  <div id="tooltip-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; justify-content: center; align-items: center;">
+    <div style="background: white; padding: 20px; border-radius: 8px; max-width: 80%; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.2);">
+      <h4 id="tooltip-title" style="margin-top: 0; font-size: 14px; color: #333;"></h4>
+      <p id="tooltip-text" style="font-size: 13px; color: #555; margin: 10px 0;"></p>
+      <p id="tooltip-fonte" style="font-size: 8px; color: #555; margin: 1px 0;"></p>
+      <button id="tooltip-close" style="margin-top: 5px; padding: 5px 15px; background: #4285f4; color: white; border: none; border-radius: 4px; cursor: pointer;">Fechar</button>
+    </div>
+  </div>
+</body>
+</html>

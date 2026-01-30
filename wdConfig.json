@@ -1,0 +1,49 @@
+{
+  "ApiGatewayEndpoint": "https://cjrz08t0ac.execute-api.us-east-1.amazonaws.com/prod/register",
+  "UpDropEmail": "",
+  "wdStructure": {
+    "urlPattern": "/catalog/",
+    "TitleClassname": "chakra-heading",
+    "PriceClassname": "chakra-text",
+    "ImageSelector": "img",
+    "ContainerSelector": "div.css-c30f99"
+  },
+  "Majorar": 85,
+  "MercadoLivreApps": [
+    {
+      "AppID": "6094118125399460",
+      "Secret": "ENC:N0xQWkxYSGdTZ0VwZjEzWk5zVTh0ODh5MElFTzFnaWw="
+    }
+  ],
+  "MercadoLivreAttributesMap": {
+    "MARCA": ["BRAND"],
+    "GTIN": ["GTIN"],
+    "EAN": ["GTIN"],
+    "SELLER_SKU": ["SELLER_SKU"],
+    "SKU": ["SELLER_SKU"],
+    "ALTURA": ["SELLER_PACKAGE_HEIGHT"],
+    "LARGURA": ["SELLER_PACKAGE_WIDTH"],
+    "COMPRIMENTO": ["SELLER_PACKAGE_LENGTH"],
+    "PESO": ["SELLER_PACKAGE_WEIGHT"],
+    "INMETRO": ["INMETRO_CERTIFICATION_REGISTRATION_NUMBER"],
+    "COMPOSIÇÃO": ["MATERIAL", "MODEL"],
+    "MATERIAL": ["MATERIAL"],
+    "TIPO": ["MODEL"],
+    "MODELO": ["MODEL"],
+    "ALCANCE": ["MODEL"]
+  },
+  "FiscalRegime": "Simples Nacional",
+  "FiscalTotalTax": 7,
+    "DescriptionExtractionTerms": ["INMETRO", "COR", "COMPOSIÇÃO", "MATERIAL", "MODELO", "TIPO", "ALCANCE"],
+  "MarkupRules": [
+    { "min": 0, "max": 999999, "percentage": 230, "profitPercent": 10 },
+    { "min": 0, "max": 10, "percentage": 230, "profitPercent": 40 },
+    { "min": 10, "max": 15, "percentage": 210, "profitPercent": 30 },
+    { "min": 15, "max": 30, "percentage": 150, "profitPercent": 20 },
+    { "min": 30, "max": 50, "percentage": 110, "profitPercent": 10 },
+    { "min": 50, "max": 150, "percentage": 100, "profitPercent": 10 },
+    { "min": 150, "max": 300, "percentage": 95, "profitPercent": 10 },
+    { "min": 300, "max": 600, "percentage": 90, "profitPercent": 15 },
+    { "min": 600, "max": 999999, "percentage": 87, "profitPercent": 20 }
+  ]
+}

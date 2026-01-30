@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body { width: 300px; padding: 20px; font-family: 'Segoe UI', sans-serif; text-align: center; background-color: #f9f9f9; }
+    h3 { color: #333; margin: 10px 0 15px; }
+    p { font-size: 13px; color: #666; margin-bottom: 15px; }
+    input { width: 100%; padding: 10px; margin: 5px 0; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; }
+    button { width: 100%; padding: 10px; background: #4285f4; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; transition: background 0.2s; margin-top: 10px; }
+    button:hover { background: #3367d6; }
+    #btn-register { background-color: #34a853; }
+    #btn-register:hover { background-color: #2c8f45; }
+    .error { color: #d93025; font-size: 12px; margin-top: 10px; min-height: 15px; }
+    .links { margin-top: 15px; font-size: 12px; }
+    .links a { color: #4285f4; text-decoration: none; }
+    .links a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <img src="icons/iconUP32.png" alt="UpDrop" style="width: 48px;">
+  <h3>Bem-vindo ao UpDrop</h3>
+  <p id="form-title">Informe seus dados para entrar.</p>
+  
+  <input type="email" id="email-input" placeholder="seu@email.com" autofocus>
+  <div style="position: relative;">
+    <input type="password" id="password-input" placeholder="Sua senha" style="padding-right: 35px;">
+    <span id="toggle-password" style="position: absolute; right: 10px; top: 15px; cursor: pointer; font-size: 14px; user-select: none;" title="Mostrar senha">👁️</span>
+  </div>
+  
+  <div id="confirm-password-container" style="display: none;">
+    <input type="password" id="confirm-password-input" placeholder="Confirme sua senha">
+  </div>
+
+  <button id="btn-login">Login</button>
+  <button id="btn-register" style="display: none;">Cadastrar</button>
+
+  <div id="status" class="error"></div>
+  <div class="links" id="auth-links">
+    <a href="#" id="link-register">Cadastre-se</a> | <a href="#" id="link-forgot">Esqueci a senha</a>
+  </div>
+  <div class="links" id="register-links" style="display: none;">
+    <a href="#" id="link-back-login">Voltar para Login</a>
+  </div>
+
+  <script src="crypto_helper.js"></script>
+  <script src="aws_helper.js"></script>
+  <script src="login_popup.js"></script>
+</body>
+</html>

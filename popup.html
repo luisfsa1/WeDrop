@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body {
+      width: 320px;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      padding: 15px;
+      background-color: #f9f9f9;
+    }
+    h3 {
+      margin-top: 0;
+      color: #333;
+    }
+    button {
+      width: 100%;
+      padding: 10px;
+      background-color: #4285f4;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+      transition: background 0.2s;
+    }
+    button:hover {
+      background-color: #3367d6;
+    }
+    #result-container {
+      margin-top: 15px;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+    ul {
+      list-style-type: none;
+      padding: 0;
+      margin: 0;
+    }
+    li {
+      background: white;
+      border: 1px solid #ddd;
+      margin-bottom: 5px;
+      padding: 8px;
+      border-radius: 4px;
+      word-break: break-all;
+      font-size: 12px;
+    }
+    li a {
+      text-decoration: none;
+      color: #333;
+    }
+    li a:hover {
+      color: #4285f4;
+      text-decoration: underline;
+    }
+    .count {
+      font-size: 12px;
+      color: #666;
+      margin-top: 5px;
+      text-align: right;
+    }
+    /* Tab Controller */
+    .tab-buttons {
+      display: flex;
+      border-bottom: 1px solid #ddd;
+      margin-bottom: 10px;
+    }
+    .tab-button {
+      padding: 8px 12px;
+      cursor: pointer;
+      border: none;
+      background: none;
+      border-bottom: 3px solid transparent;
+      font-size: 14px;
+      color: #555;
+    }
+    .tab-button.active {
+      border-bottom-color: #4285f4;
+      color: #333;
+      font-weight: 600;
+    }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    /* Estilos para a tela de Automação */
+    #automation-container {
+      display: none;
+      border-top: 2px solid #4285f4;
+      padding-top: 10px;
+    }
+    .auto-input {
+      width: 100%;
+      padding: 8px;
+      margin-bottom: 10px;
+      box-sizing: border-box;
+    }
+  </style>
+</head>
+<body>
+  <div style="display: flex; align-items: center; border-bottom: 2px solid #4285f4; padding-bottom: 10px; margin-bottom: 15px; justify-content: space-between;">
+    <div style="display: flex; align-items: center;">
+      <img src="icons/iconUP32.png" alt="WeDrop" style="width: 24px; height: 24px; margin-right: 8px;">
+      <h3 style="margin: 0;">Catálogo UpDrop</h3>
+    </div>
+    <button id="btn-back-menu" style="background: none; border: none; cursor: pointer; font-size: 18px; padding: 0; width: auto; color: #333;" title="Voltar ao Menu">🏠</button>
+  </div>
+  
+  <!-- Tab Buttons -->
+  <div class="tab-buttons">
+    <button class="tab-button active" data-tab="automation-tab">Automação</button>
+    <button class="tab-button" data-tab="errors-tab">URLs com Erro</button>
+  </div>
+
+  <!-- Tab Content: Automação -->
+  <div id="automation-tab" class="tab-content active">
+    <!-- Container Padrão -->
+    <div id="default-container">
+      <button id="btn-extract">Capturar Produtos</button>
+      <div id="result-container">
+        <div id="status" class="count"></div>
+        <ul id="link-list"></ul>
+      </div>
+    </div>
+
+    <!-- Container de Automação -->
+    <div id="automation-container">
+      <p id="auto-status">Aguardando carregamento da lista...</p>
+      <div id="auto-controls" style="display: none;">
+        <label style="font-size: 12px; display: flex; align-items: center; margin-bottom: 8px; cursor: pointer; color: #333;">
+          <input type="checkbox" id="chk-adjust-photos" style="margin-right: 5px;"> Ajustar fotos antes do envio.
+        </label>
+
+        <div style="margin-top: 10px; margin-bottom: 5px; font-weight: bold; font-size: 12px;">Ao Incluir novos produtos:</div>
+
+        <label style="font-size: 12px; display: flex; align-items: center; margin-bottom: 8px; cursor: pointer; color: #333;">
+          <input type="checkbox" checked disabled id="chk-new-buyer-shipping" style="margin-right: 5px;"> Criar Anuncios Com frete pago pelo COMPRADOR
+        </label>
+
+        <label style="font-size: 12px; display: flex; align-items: center; margin-bottom: 4px; cursor: pointer; color: #333;">
+          <input type="checkbox" id="chk-new-free-shipping" style="margin-right: 5px;"> Criar Anuncios Com frete grátis pago pelo VENDEDOR
+        </label>
+
+        <div style="margin-top: 10px; margin-bottom: 5px; font-weight: bold; font-size: 12px;">Ao atualizar produtos já cadastrados:</div>
+        <label style="font-size: 12px; display: flex; align-items: center; margin-bottom: 4px; cursor: pointer; color: #333;">
+          <input type="checkbox" id="chk-update-price" style="margin-right: 5px;"> Preço de Venda
+        </label>
+        <label style="font-size: 12px; display: flex; align-items: center; margin-bottom: 4px; cursor: pointer; color: #333;">
+          <input type="checkbox" id="chk-update-photos" style="margin-right: 5px;"> Atualizar fotos
+        </label>
+        <label style="font-size: 12px; display: flex; align-items: center; margin-bottom: 4px; cursor: pointer; color: #333;">
+          <input type="checkbox" id="chk-update-desc" style="margin-right: 5px;"> Atualizar Descrição
+        </label>
+        <label style="font-size: 12px; display: flex; align-items: center; margin-bottom: 8px; cursor: pointer; color: #333;">
+          <input type="checkbox" id="chk-update-fiscal" style="margin-right: 5px;"> Atualizar Dados fiscais
+        </label>
+
+        <button id="btn-start-auto" style="background-color: #34a853;">Iniciar Automação</button>
+        <button id="btn-stop-auto" style="background-color: #d93025; margin-top: 5px; display: none;">Parar Automação</button>
+      </div>
+      <div id="auto-log" style="margin-top: 10px; font-size: 11px; max-height: 150px; overflow-y: auto; border: 1px solid #eee; padding: 5px;"></div>
+    </div>
+  </div>
+
+  <!-- Tab Content: Erros -->
+  <div id="errors-tab" class="tab-content">
+    <div id="failed-urls-container">
+      <ul id="failed-urls-list"></ul>
+      <p id="no-failed-urls" style="display: none; font-size: 12px; color: #666; text-align: center;">Nenhuma URL com erro registrada.</p>
+    </div>
+  </div>
+  
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "UpDrop",
+  "version": "1.0.1",
+  "icons": { 
+    "16": "icons/iconUP16.png",
+    "48": "icons/iconUP48.png",
+    "128": "icons/iconUP128.png" 
+  },
+  "action": {
+    "default_popup": "menu_popup.html",
+    "default_title": "UpDrop - Acelerando seus anuncios.",
+    "default_icon": {
+      "16": "icons/iconUP16.png",
+      "32": "icons/iconUP32.png" 
+    }},
+  "description": "Você opera e-commerce na modalidade Dropshipping? Acelere o cadastro de produtos nos marketplaces.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "tabs",
+    "identity",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://api.mercadolibre.com/*",
+    "https://auth.mercadolivre.com.br/*",
+    "https://dash.wedrop.com.br/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["*://*.wedrop.com.br/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
+}
