@@ -27,6 +27,8 @@ async function getListingFees(accessToken, price, listingTypeId, categoryId) {
     throw new Error(errorMessage);
   }
 
+  // console.log('Simulação taxa de venda:', JSON.stringify(data, null, 2));
+
   return data;
 }
 
@@ -116,16 +118,78 @@ async function getUserDetails(userId, accessToken) {
   return await response.json();
 }
 
-async function postItem(accessToken, appId, payload) {
-  const response = await fetch('https://api.mercadolibre.com/items', {
-    method: 'POST',
+/**
+ * Consulta os detalhes de um item na API do Mercado Livre.
+ * @param {string} accessToken - O token de acesso do Mercado Livre.
+ * @param {string} itemId - O ID do item (ex: "MLB123456789").
+ * @returns {Promise<Object>} A resposta da API com os detalhes do item.
+ */
+async function getItemDetails(accessToken, itemId) {
+  alert('getItemDetails');
+  if (!accessToken || !itemId) {
+    throw new Error("Parâmetros obrigatórios ausentes para getItemDetails (accessToken, itemId).");
+  }
+
+  const url = `https://api.mercadolibre.com/items/${itemId}`;
+  console.log(`Consultando detalhes do item ${itemId} na API do Mercado Livre...`);
+  const response = await fetch(url, {
+    method: 'GET',
     headers: {
-      'Authorization': `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-      'client-id': appId
-    },
-    body: JSON.stringify(payload)
+      'Authorization': `Bearer ${accessToken}`
+    }
   });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    const errorMessage = data.message || data.error || 'Erro desconhecido ao consultar o item.';
+    throw new Error(errorMessage);
+  }
+
+  return data;
+}
+
+async function postItem(accessToken, appId, payload, advByerShip=true,advFreeShip=false, isAutoMode=false,description) {
+
+  delete payload.shipping;
+
+  // Envia anuncio com frete GRATIS para COMPRADOR
+  if (advFreeShip) {
+
+    // Criando o objeto shipping do zero em tempo de execução
+    payload.shipping = {
+        mode: "me2",
+        free_shipping: true,
+        services: ["self_service"],
+        free_methods: [
+            {
+                id: 100009,
+                rule: {
+                    default: true,
+                    free_mode: "country",
+                    free_shipping_flag: true
+                }
+            }
+        ]
+    };
+  }
+
+  // Se for inclusão automática, marca para revisão pós cadastramento
+  if (!isAutoMode){
+    payload.seller_custom_field = "#REVISAR#"; // Adiciona timestamp para rastreamento
+  }
+
+  const response = await fetch('https://api.mercadolibre.com/items', {
+  method: 'POST',
+  headers: {
+    'Authorization': `Bearer ${accessToken}`,
+    'Content-Type': 'application/json',
+    'client-id': appId
+  },
+  body: JSON.stringify(payload)
+  });
+
+  console.log('PAYLOAD Produto : ', payload); //lbetz
 
   const result = await response.json();
   if (!response.ok) {
@@ -135,13 +199,66 @@ async function postItem(accessToken, appId, payload) {
       if (causes.length > 0) errorMsg += ' | Detalhes: ' + causes.join('; ');
     }
     throw new Error(errorMsg);
+  }else {
+    await setItemDescription(result.id, accessToken, appId, description, 'POST');
   }
+    
+  if (advByerShip) {
+    //Verifica a existencia de atributos de frete gratis para o comprador de forma obrigatória pelo Mercadolivre.
+    if (result.shipping && result.shipping.free_shipping === true) {
+      //Apaga o anuncio imediatamente, pois o custo calculado não cobrirá o frete. Prejuzo.
+      await new Promise(r => setTimeout(r, 5000));
+      putItem(accessToken, appId, { status: "closed" }, result.id);
+      await new Promise(r => setTimeout(r, 5000));
+      putItem(accessToken, appId, { deleted: "true" }, result.id);
+
+    }
+  }
+  console.log('Resposta Produto Cadastrado : ', JSON.stringify(result, null, 2)); //lbetz
   return result;
 }
 
+async function afterPostItem(result, accessToken, descriptionInput, data, config, isAutoMode, btnPostMl, mlStatus, btnRetryDesc, btnRetryFiscal, btnOpenMl) {
+      if (result && result.id) {
+        const itemId = result.id;
+        createdItemPermalink = result.permalink;
+        createdItemId = itemId;
+
+        // Oculta o botão de cadastro
+        btnPostMl.style.display = 'none';
+
+
+        mlStatus.textContent = 'Produto criado (' + itemId + '). Enviando descrição...';
+        btnRetryDesc.style.display = 'none';
+        btnRetryFiscal.style.display = 'none';
+        btnOpenMl.style.display = 'none';
+
+        //Envia vídeo (se houver)
+        if (data.videoUrl) {
+          mlStatus.textContent = 'Enviando vídeo...';
+          try {
+            await postVideoToItem(accessToken, itemId, finalTitle, data.videoUrl);
+            console.log('Vídeo enviado com sucesso. (Não implementado)');
+            if (!isAutoMode) {
+              mlStatus.textContent = 'Vídeo enviado com sucesso! (Não implementado)';
+            }
+          } catch (vidErr) {
+            console.error('Erro ao enviar vídeo:', vidErr);
+            if (!isAutoMode) {
+              mlStatus.textContent = 'Aviso: Falha ao enviar vídeo.';
+              alert('Erro ao enviar vídeo: ' + vidErr.message);
+            }
+          }
+        }
+
+        mlStatus.textContent = mlStatus.textContent + ' ID: ' + itemId;
+        mlStatus.style.color = 'green';
+        btnOpenMl.style.display = 'block';
+
+      }
+}
+
 async function putItem(accessToken, appId, payload, mlbCode) {
-  console.log("Atualizando item MLB Code:", mlbCode);
-  console.log("Access Token:", accessToken);
   
   const allowedFields = [
     'attributes',
@@ -150,7 +267,9 @@ async function putItem(accessToken, appId, payload, mlbCode) {
     'pictures',
     'price',
     'title',
-    'location'
+    'location',
+    'status',
+    'deleted'
   ];
 
   const filteredPayload = {};
@@ -160,7 +279,7 @@ async function putItem(accessToken, appId, payload, mlbCode) {
     }
   });
 
-  console.log("Payload:", filteredPayload);
+  console.log("Payload alteração "+mlbCode+" :", filteredPayload);
   const response = await fetch(`https://api.mercadolibre.com/items/${mlbCode}`, {
     method: 'PUT',
     headers: {
@@ -213,7 +332,7 @@ async function updateItemQuantity(accessToken, itemId, quantity) {
     body: JSON.stringify({ available_quantity: quantity })
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(JSON.stringify(data));
+  //if (!response.ok) throw new Error(JSON.stringify(data));
   return data;
 }
 
@@ -238,7 +357,7 @@ async function getShippingCosts(accessToken, userId, dimensions, itemPrice, list
   }
   // As dimensões devem ser números inteiros. Arredondando para cima.
   const dimensionsString = `${Math.ceil(height)}x${Math.ceil(width)}x${Math.ceil(length)}\,${Math.ceil(weight)}`;
-
+  // console.log('Dimensões formatadas:', dimensionsString);
   const params = new URLSearchParams({
     dimensions: dimensionsString,
     verbose: verbose,
@@ -260,6 +379,8 @@ async function getShippingCosts(accessToken, userId, dimensions, itemPrice, list
 
   const data = await response.json();
 
+  // console.log('Simulação custos de envio:', JSON.stringify(data, null, 2));
+
   if (!response.ok) {
     const errorMessage = data.message || data.error || 'Erro desconhecido ao consultar custos de envio.';
     throw new Error(errorMessage);
@@ -268,42 +389,44 @@ async function getShippingCosts(accessToken, userId, dimensions, itemPrice, list
   return data;
 }
 
-async function makeTargetPrice(lastAccessToken, currentPrice, taxPercent, costPrice, targetProfitPercent, listingTypeId, categoryId, wdConfig, dimensions, freeShipping=false, percentAjuste, lastSaleFeeAmount=0, lastSaleShipListCost=0, lastNetProfitPercent=0) {
+async function makeTargetPrice(userId, lastNetProfit=0,passCount=0, lastAccessToken, currentPrice, taxPercent, costPrice, targetProfitPercent, listingTypeId, categoryId, wdConfig, dimensions, freeShipping=false, percentAjuste, lastSaleFeeAmount=0, lastSaleShipListCost=0, lastNetProfitPercent=0, lastLastNetProfit=0) {
   let netProfitPercent = 0;
   let newSaleFeeAmount = 0;
   let newNetProfit = 0;
   let newShipListCost = 0;
   let newTaxAmount = 0;
   let iterations = 0;
+  let mandatoryFreeShipping = false;
 
   const maxIterations = 500; // Proteção contra loops infinitos
-  //costPrice += lastSaleFeeAmount + lastSaleShipListCost;
-  let priceUp = percentAjuste >= 0 ? true : false;
+  let priceUp = targetProfitPercent > lastNetProfitPercent ? true : false;
+  let newPrice = Math.abs(currentPrice);
 
-  let newPrice = Math.abs(currentPrice * ((Math.abs(percentAjuste) / 100) + (priceUp ? 1 : -1)));
-
-    const taxAmount = newPrice * (taxPercent / 100);
+    const taxAmount = currentPrice * (taxPercent / 100);
     newTaxAmount = taxAmount;
-    newNetProfit = newPrice - taxAmount - costPrice;
+    newNetProfit = currentPrice - (taxAmount + costPrice);
 
     let saleFeeAmount = 0;
     try {
-      const feeData = await getListingFees(lastAccessToken, newPrice, listingTypeId, categoryId);
+      const feeData = await getListingFees(lastAccessToken, currentPrice, listingTypeId, categoryId);
       saleFeeAmount = feeData.sale_fee_amount || 0;
       newSaleFeeAmount = saleFeeAmount;
     } catch (e) {
       console.error("Erro ao atualizar taxas no loop:", e);
     }
 
-    newNetProfit = newPrice - (taxAmount + costPrice + newSaleFeeAmount);
+    newNetProfit = currentPrice - (taxAmount + costPrice + newSaleFeeAmount);
 
     newShipListCost = 0;
     // Se for frete gratis para compradoR, calcula o valor do frete para ser embutido no valor da venda
     if (freeShipping){
       try {
-         const shippingData = await getShippingCosts(lastAccessToken, wdConfig.MercadoLivreUserID, dimensions, newPrice, listingTypeId);
+         const shippingData = await getShippingCosts(lastAccessToken, wdConfig.MercadoLivreUserID, dimensions, currentPrice, listingTypeId);
          if (shippingData && shippingData.coverage && shippingData.coverage.all_country) {
-           newShipListCost = shippingData.coverage.all_country.list_cost || 0;
+           if (freeShipping){
+             newShipListCost = shippingData.coverage.all_country.list_cost || 0;
+         } else newShipListCost = 0;
+           mandatoryFreeShipping = shippingData.coverage.all_country.mandatory_free_shipping || false;
          }
       } catch (e) {
         console.error("Erro ao calcular custo de envio:", e);
@@ -312,54 +435,65 @@ async function makeTargetPrice(lastAccessToken, currentPrice, taxPercent, costPr
 
     const newSaleCostAmount = newSaleFeeAmount + newShipListCost;
 
-    const netProfit = newPrice - (newSaleCostAmount + taxAmount + costPrice);
+    const netProfit = currentPrice - (newSaleCostAmount + taxAmount + costPrice);
     newNetProfit = netProfit.toFixed(2);
 
-    netProfitPercent = (netProfit * 100) / newPrice;
+    netProfitPercent = (netProfit * 100) / currentPrice;
 
-    if (Math.round(netProfitPercent) !== Math.round(targetProfitPercent)){ 
+    priceUp = targetProfitPercent > netProfitPercent ? true : false;
 
-      let newPercentAjuste = (targetProfitPercent - netProfitPercent);
-      console.log('Preço:', newPrice.toFixed(2), '\tLucro %:', netProfitPercent.toFixed(3), 'Lucro R$:', newNetProfit, '\tAlvo:', targetProfitPercent, '\tFrete:', newShipListCost.toFixed(2), '\tTaxa ML:', newSaleFeeAmount.toFixed(2), '\tImposto:', newTaxAmount.toFixed(2), '\t% Ajuste:', percentAjuste);
-      
-      let entra = !priceUp && lastNetProfitPercent > 0 && netProfitPercent < 0;
+    if (priceUp)
+        newPrice = (freeShipping && currentPrice < 79? 79: currentPrice + (passCount === 1 ? newSaleCostAmount : 0));
+    else
+        newPrice = (freeShipping && currentPrice < 79? 79: currentPrice + (passCount === 1 ? newSaleCostAmount : 0));
 
-//        if (!freeShipping || (freeShipping && (newPrice > 79 || percentAjuste === 100 || netProfitPercent < 0 || Math.round(newNetProfit) !== targetProfitPercent))){ 
-        if ((netProfitPercent > 0 || percentAjuste === 100) && (!freeShipping || (freeShipping && (
-                              newPrice >= 79 || 
-                              percentAjuste === 100 || 
-                              netProfitPercent < 0 || 
-                              Math.round(newNetProfit) !== targetProfitPercent)))){ 
+    if (((Math.trunc(netProfitPercent) !== Math.trunc(targetProfitPercent)) &&
+        (Math.round(netProfitPercent) !== Math.round(targetProfitPercent)) &&
+        (Math.floor(netProfitPercent) !== Math.floor(targetProfitPercent)) &&
+        (Math.ceil(netProfitPercent) !== Math.ceil(targetProfitPercent))) &&
+        (!freeShipping || newPrice !== 79 || netProfitPercent <=0 ) &&
+        (passCount === 1 || ( (priceUp && ( newNetProfit < lastNetProfit || netProfitPercent < targetProfitPercent) ) ) ||
+                             (!priceUp && ( newNetProfit > lastNetProfit || netProfitPercent > targetProfitPercent) ) )) {
 
-            const suggestion = await makeTargetPrice(lastAccessToken, newPrice, taxPercent, costPrice, targetProfitPercent, listingTypeId, categoryId, wdConfig, dimensions, freeShipping, newPercentAjuste, newSaleFeeAmount, newShipListCost, netProfitPercent);
-            if (suggestion && suggestion.newPrice) {
-              newPrice = suggestion.newPrice;
-              netProfitPercent = suggestion.netProfitPercent;
-              newSaleFeeAmount = suggestion.newSaleFeeAmount;
-              newTaxAmount = suggestion.newTaxAmount;
-              newNetProfit = suggestion.newNetProfit;
-              newShipListCost = suggestion.newShipListCost;
-            } else {
-              console.log('*** Preço:', newPrice.toFixed(2), '\tLucro %:', netProfitPercent.toFixed(3), 'Lucro R$:', newNetProfit, '\tAlvo:', targetProfitPercent, '\tFrete:', newShipListCost.toFixed(2), '\tTaxa ML:', newSaleFeeAmount.toFixed(2), '\tImposto:', newTaxAmount.toFixed(2), '\t% Ajuste:', percentAjuste);
-            }
+      console.log('Passo:', passCount,'\tCusto:', costPrice.toFixed(2), '\tPreço:', newPrice.toFixed(2), '\tLucro %:', netProfitPercent.toFixed(3), 'Lucro R$:', newNetProfit, '\tAlvo:', targetProfitPercent, '\tFrete:', newShipListCost.toFixed(2), '\tTaxa ML:', newSaleFeeAmount.toFixed(2), '\tImposto:', newTaxAmount.toFixed(2), '\t% Ajuste:', percentAjuste);
+
+      // Neste ponto serão identificadas situações onde o ajuste de preço não está mais trazendo o resultado esperado (lucro líquido e percentual de lucro se afastando do alvo). 
+      // Para evitar loops infinitos, será aplicado um ajuste mínimo no preço (percentAjuste) e, se mesmo assim o resultado não melhorar, as iterações serão interrompidas.
+      if (newNetProfit === lastLastNetProfit) {
+        console.warn('Ajuste mínimo atingido. Parando iterações para evitar loop infinito.');
+        return;
+      }
+
+      if(lastNetProfitPercent > 0 && passCount > 1 && priceUp && newNetProfit < lastNetProfit && netProfitPercent < targetProfitPercent ){
+        return;
+      }
+
+      if(lastNetProfitPercent > 0 && passCount > 1 && !priceUp && newNetProfit > lastNetProfit && netProfitPercent < targetProfitPercent ){ 
+        return;
+      }
+
+      const suggestion = await makeTargetPrice(userId, newNetProfit, passCount + 1, lastAccessToken, priceUp ? newPrice + percentAjuste: newPrice - percentAjuste, taxPercent, costPrice, targetProfitPercent, listingTypeId, categoryId, wdConfig, dimensions, freeShipping, percentAjuste, newSaleFeeAmount, newShipListCost, netProfitPercent, lastNetProfit);
+      if (suggestion && suggestion.newPrice) {
+
+        newPrice = suggestion.newPrice;
+        netProfitPercent = suggestion.netProfitPercent;
+        newSaleFeeAmount = suggestion.newSaleFeeAmount;
+        newTaxAmount = suggestion.newTaxAmount;
+        newNetProfit = suggestion.newNetProfit;
+        newShipListCost = suggestion.newShipListCost;
+
       } else {
-            return;
-            newPrice = currentPrice;
-            netProfitPercent = lastNetProfitPercent;
-            newSaleFeeAmount = lastSaleFeeAmount;
-            newTaxAmount = 0;
-            newNetProfit = 0;
-            newShipListCost = lastSaleShipListCost
-
-          }
+        console.log('1 *** Passo:', passCount,'\tCusto:', costPrice.toFixed(2), '\tPreço:', newPrice.toFixed(2), '\tLucro %:', netProfitPercent.toFixed(3), 'Lucro R$:', newNetProfit, '\tAlvo:', targetProfitPercent, '\tFrete:', newShipListCost.toFixed(2), '\tTaxa ML:', newSaleFeeAmount.toFixed(2), '\tImposto:', newTaxAmount.toFixed(2), '\t% Ajuste:', percentAjuste);
+      }
+      
     }
     else{
-        console.log('*** Preço:', newPrice.toFixed(2), '\tLucro %:', netProfitPercent.toFixed(3), 'Lucro R$:', newNetProfit, '\tAlvo:', targetProfitPercent, '\tFrete:', newShipListCost.toFixed(2), '\tTaxa ML:', newSaleFeeAmount.toFixed(2), '\tImposto:', newTaxAmount.toFixed(2), '\t% Ajuste:', percentAjuste);
+        console.log('2 ***Passo:', passCount,'\tCusto:', costPrice.toFixed(2), '\tPreço:', newPrice.toFixed(2), '\tLucro %:', netProfitPercent.toFixed(3), 'Lucro R$:', newNetProfit, '\tAlvo:', targetProfitPercent, '\tFrete:', newShipListCost.toFixed(2), '\tTaxa ML:', newSaleFeeAmount.toFixed(2), '\tImposto:', newTaxAmount.toFixed(2), '\t% Ajuste:', percentAjuste);
     }
     iterations++;
-  
+
 // netProfitPercent newNetProfit
-  return { newPrice, netProfitPercent, newSaleFeeAmount, newTaxAmount, newNetProfit, newShipListCost };
+  return { newPrice, netProfitPercent, newSaleFeeAmount, newTaxAmount, newNetProfit, newShipListCost, mandatoryFreeShipping };
 }
 
 /**
@@ -408,5 +542,83 @@ async function postVideoToItem(accessToken, itemId, videoTitle, videoUrl) {
     }
     throw new Error(errorMsg);
   }
+
   return result;
+}
+
+async function byerCanPayShip(userId, catId, preco, accessToken, listingTypeId, mandatoryAttributs, dimensions, title) {
+    const url = `https://api.mercadolibre.com/users/${userId}/shipping_modes`;
+
+//    item_id: "MLB1234",
+//        title: "Título de teste",
+//    sale_terms: [],
+
+    const payload = 	{
+    site_id: "MLB",
+    title: title,
+    sale_terms: [],
+    seller_id: userId,
+    item_price: preco.toFixed(2),
+    item_currency: "BRL",
+    category_id: catId,
+    listing_type_id: listingTypeId,
+    buying_mode: "buy_it_now",
+    condition: "new",
+    dimensions: "21x41x28,290", 
+    local_pick_up: false,
+    channels: [
+        {
+            id: "marketplace"
+        }
+    ],
+    new_format: true,
+    verbose: false
+    };
+
+    if (false && mandatoryAttributs) {
+      payload.attributes = Object.entries(mandatoryAttributs).map(([key, value]) => ({
+        id: key,
+        value_name: value
+      }));
+    }
+
+    const payload2 = {
+    site_id: "MLB",
+    category_id: "MLB186811",
+    price: 35.37,
+    dimensions: "21x41x28,290",
+    listing_type_id: "gold_special",
+    condition: "new",
+    channels: ["marketplace"]
+};
+
+    try {
+        const response = await fetch(url, {
+            headers: { 'Authorization': `Bearer ${accessToken}`,
+                      'Content-Type': 'application/json'
+                    },
+            body: JSON.stringify(payload2),
+            method: 'POST'
+        });
+
+        console.log('bayerCanPayShip Payload : ',payload2);
+        console.log('bayerCanPayShip response : ',response);
+
+        if (!response.ok) {
+
+          // Procuramos a configuração do Mercado Envios (me2)
+          const configME2 = response.data.find(m => m.mode === "me2");
+
+          if (configME2) {
+              const obrigatorio = configME2.free_shipping.mandatory;
+              console.log(obrigatorio ? "NÃO: Frete grátis é obrigatório." : "SIM: O comprador pode pagar o frete.");
+              return !obrigatorio;
+          }
+
+        }
+        
+        return false;
+    } catch (e) {
+        console.error("Erro na consulta", e);
+    }
 }

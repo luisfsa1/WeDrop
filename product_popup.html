@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <style>
     body {
-      width: 520px;
+      width: 620px;
       padding: 15px;
       font-family: 'Segoe UI', sans-serif;
       background-color: #f9f9f9;
@@ -166,9 +166,14 @@
   <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #eee;">
     <div style="display: flex; align-items: center;">
       <img src="icons/iconUP32.png" alt="WeDrop" style="width: 24px; height: 24px; margin-right: 8px;">
-      <h3 style="margin: 0; font-size: 16px; color: #333;">UpDrop Extractor</h3>
+      <h3 id="popup-title" style="margin: 0; font-size: 16px; color: #333;">UpDrop Extractor</h3><br>
     </div>
     <button id="btn-back-menu" style="background: none; border: none; cursor: pointer; font-size: 20px; padding: 0;" title="Voltar ao Menu">🏠</button>
+  </div>
+  <div id="card-el" class="product-card" style="display: block;">
+      <div id="prod-sku" class="meta-info" style="display: block;"></div>
+      <div id="prod-ean" class="meta-info" style="display: block;"></div>
+      <p id="prod-price" class="price" style="display: block;"></p>
   </div>
   <div id="status" class="status">Carregando dados...</div>
   
@@ -176,7 +181,7 @@
     <img id="prod-img" src="" alt="Produto">
     <h4 id="prod-title"></h4>
 
-    <div class="calc-box">
+    <div class="calc-box" style="display: none;" id="title-container">
       <label>Título (Max 60): <input type="text" id="title-input" maxlength="60"></label>
     </div>
 
@@ -184,14 +189,11 @@
       <label>Família do Produto (Max 120): <input type="text" id="family-name-input" maxlength="120"></label>
     </div>
 
-    <div id="prod-sku" class="meta-info"></div>
-    <div id="prod-ean" class="meta-info"></div>
-    <p id="prod-price" class="price"></p>
-    
     <div class="calc-box">
       <label>Majorar %: <input type="number" id="markup-input" step="0.1"></label>
-      <label>Valor Venda - Frete PAGO pelo COMPRADOR: <input type="text" id="sale-price-input"></label>
-      <label>Valor Venda - Frete GRÁTIS para o COMPRADOR: <input type="text" id="sale-price-free-shipping-input"></label>
+      <label>Valor Venda - CLASSICO - Frete pelo COMPRADOR: <input type="text" id="sale-price-input"></label>
+      <label>Valor Venda - CLASSICO - Frete GRÁTIS COMPRADOR: <input type="text" id="sale-price-free-shipping-input"></label>
+      <label>Valor Venda - PREMIUM : <input type="text" id="sale-price-premium-input"></label>
       <label>Tipo de anúncio: <select id="listing_type_id" style="width: 100%; padding: 5px; border: 1px solid #ccc; border-radius: 4px;"></select></label>
     </div>
 

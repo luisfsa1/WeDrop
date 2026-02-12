@@ -41,6 +41,16 @@
       <input type="number" id="sync-interval" min="30" value="30">
     </div>
 
+    <div style="margin-top: 10px;">
+      <label style="font-size: 12px; display: flex; align-items: center; cursor: pointer;">
+        <input type="checkbox" id="chk-exclude-ads" style="margin-right: 5px;"> 
+        Excluir anuncios
+        <span title="Serão excluídos apenas da plataforma Wedrop, os anúncios 'NÃO MAPEADOS', e anuncios que estiverem com status 'closed' no Mercadolivre. Não há como atualizar estoque para esses anuncios.&#013;&#013;ATENÇÃO : Anuncios com pedidos registrados na plataforma Wedrop não podem ser removidos." 
+              style="margin-left: 5px; cursor: help; background: #eee; border-radius: 50%; width: 16px; height: 16px; display: inline-flex; justify-content: center; align-items: center; font-size: 11px; font-weight: bold; color: #555;">?</span>
+      </label>
+    </div>
+    
+
     <button id="btn-sync" disabled>Sincronizar</button>
     <button id="btn-stop" disabled>Interromper</button>
   </div>

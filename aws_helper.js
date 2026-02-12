@@ -77,6 +77,72 @@ async function loginUser(email, passwordHash) {
   return await apiResponse.json();
 }
 
+
+async function registerItem(itemData) {
+  // 1. Carrega a URL do endpoint da API a partir do arquivo de configuração.
+  const response = await fetch(chrome.runtime.getURL('wdConfig.json'));
+  const config = await response.json();
+  const apiEndpoint = config.ApiGatewayEndpoint;
+
+  if (!apiEndpoint) {
+    throw new Error("URL da API (ApiGatewayEndpoint) não encontrada no wdConfig.json.");
+  }
+
+  // 2. Envia os dados para o backend (API Gateway -> Lambda).
+  const apiResponse = await fetch(apiEndpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      email: email,
+      passwordHash: passwordHash,
+    }),
+  });
+
+  if (!apiResponse.ok) {
+    const errorData = await apiResponse.json();
+    // Lança um erro com a mensagem vinda do backend.
+    throw new Error(errorData.message || 'Falha ao registrar usuário.');
+  }
+
+  return await apiResponse.json();
+}
+
+/**
+ * Envia os dados do item gravado com sucesso para registro no DynamoDB.
+ * Adiciona o campo seller_custom_field com timestamp antes do envio.
+ * 
+ * @param {Object} itemData O objeto completo do item retornado pela API do ML.
+ */
+async function logSentItem(itemData) {
+  try {
+    const response = await fetch(chrome.runtime.getURL('wdConfig.json'));
+    const config = await response.json();
+    
+    let apiEndpoint = config.ItemRegisterMLEndpoint;
+    if (!apiEndpoint) return;
+
+
+    // Gera timestamp no formato yyyymmddhhmmss
+    const now = new Date();
+    const pad = (n) => n.toString().padStart(2, '0');
+    const timestamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+
+    // Cria o payload adicionando o campo customizado
+    const payload = { ...itemData, createdAt: timestamp };
+
+    // Envia para a Lambda (fire-and-forget ou await conforme necessidade, aqui usamos await para garantir envio)
+    await fetch(apiEndpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch (e) {
+    console.error("Erro ao registrar log do item (logSentItem):", e);
+  }
+}
+
 /*
   --- Exemplo de Código para a Função Lambda (Node.js) ---
   // Este código deve ser implantado na AWS Lambda.

@@ -4,7 +4,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const statusElement = document.getElementById('status');
   
   // Elementos de Automação
-  const defaultContainer = document.getElementById('default-container');
+  //const defaultContainer = document.getElementById('default-container');
   const automationContainer = document.getElementById('automation-container');
   const autoStatus = document.getElementById('auto-status');
   const autoControls = document.getElementById('auto-controls');
@@ -145,11 +145,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab || !tab.url) return;
 
+    automationContainer.style.display = 'block';
     // Condição: conter "wedrop.com.br/catalog" E conter "?"
     if (tab.url.includes('wedrop.com.br/catalog') && tab.url.includes('?')) {
       // Ativa modo automação
-      defaultContainer.style.display = 'none';
-      automationContainer.style.display = 'block';
+      //defaultContainer.style.display = 'none';
       
       // Inicia observador de título
       monitorPageTitle(tab.id);
@@ -184,7 +184,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let isReadyForAuto = false;
   const handleTitleChange = (title, tabId) => {
-    if (title && title !== 'WeDrop' && !isReadyForAuto) {
+    if (title && title !== 'WeDrop' && !isReadyForAuto && !title.includes('Resumo Geral')) {
       isReadyForAuto = true;
       autoStatus.textContent = `Lista carregada: "${title}"`;
       autoControls.style.display = 'block';
@@ -340,7 +340,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             // Verifica se a página carregou e o título mudou (lógica SPA)
-            if (tabInfo.status === 'complete' && tabInfo.title && tabInfo.title !== 'WeDrop') {
+            if (tabInfo.status === 'complete' && tabInfo.title && tabInfo.title !== 'WeDrop' && !tabInfo.title.includes('Resumo Geral') && !tabInfo.title.includes('Produto')) {
               clearInterval(checkTabLoad);
               
               // 3. Abre o product_popup passando o tabId para extração
@@ -356,7 +356,7 @@ document.addEventListener('DOMContentLoaded', () => {
               chrome.windows.create({
                 url: popupUrl,
                 type: 'popup',
-                width: 520,
+                width: 700,
                 height: 700
               }, (windowInfo) => {
                 const windowId = windowInfo.id;

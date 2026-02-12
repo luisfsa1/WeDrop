@@ -9,8 +9,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   const markupInput = document.getElementById('markup-input');
   const salePriceInput = document.getElementById('sale-price-input');
   const salePriceFreeShippingInput = document.getElementById('sale-price-free-shipping-input');
+  const salePricePremiumInput = document.getElementById('sale-price-premium-input');
   const listingTypeInput = document.getElementById('listing_type_id');
   const descriptionInput = document.getElementById('description-input');
+  const popupTitle = document.getElementById('popup-title');
+  const titleContainer = document.getElementById('title-container');
   const titleInput = document.getElementById('title-input');
   const familyNameInput = document.getElementById('family-name-input');
   const familyNameContainer = document.getElementById('family-name-container');
@@ -27,10 +30,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const dynamicAttributesDiv = document.getElementById('dynamic-attributes');
   const optionalAttributesContainer = document.getElementById('optional-attributes-container');
   const dynamicOptionalAttributesDiv = document.getElementById('dynamic-optional-attributes');
-  const pkgHeightInput = document.getElementById('pkg-height');
-  const pkgWidthInput = document.getElementById('pkg-width');
-  const pkgLengthInput = document.getElementById('pkg-length');
-  const pkgWeightInput = document.getElementById('pkg-weight');
   
   // Elementos do Modal de Tooltip
   const tooltipModal = document.getElementById('tooltip-modal');
@@ -46,6 +45,38 @@ document.addEventListener('DOMContentLoaded', async () => {
       window.location.href = 'menu_popup.html';
     });
   }
+
+  // Helper para adicionar contador de caracteres
+  const setupCharCounter = (inputEl, limit) => {
+    if (!inputEl) return;
+    
+    const counterId = `counter-${inputEl.id}`;
+    let counterEl = document.getElementById(counterId);
+    
+    if (!counterEl) {
+      counterEl = document.createElement('div');
+      counterEl.id = counterId;
+      counterEl.style.fontSize = '11px';
+      counterEl.style.textAlign = 'right';
+      counterEl.style.marginTop = '2px';
+      counterEl.style.color = '#666';
+      inputEl.parentNode.insertBefore(counterEl, inputEl.nextSibling);
+    }
+
+    const updateCounter = () => {
+      const len = inputEl.value.length;
+      counterEl.textContent = `${len}/${limit}`;
+      counterEl.style.color = len > limit ? '#d93025' : '#666';
+    };
+
+    inputEl.addEventListener('input', updateCounter);
+    inputEl.updateCounter = updateCounter; // Expose for manual update
+    updateCounter();
+  };
+
+  // Inicializa contadores (Limite 60 conforme validação de envio)
+  if (titleInput) setupCharCounter(titleInput, 60);
+  if (familyNameInput) setupCharCounter(familyNameInput, 60);
 
   // Reordena os campos de Categoria e Tipo de Anúncio para antes do Markup
   if (categoryInput && listingTypeInput && markupInput) {
@@ -113,24 +144,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     const response = await fetch(chrome.runtime.getURL('wdConfig.json'));
     const config = await response.json();
 
-    // --- Lógica de Segurança e Multi-App ---
-    // Função para descriptografar a Secret (Exemplo usando Base64)
-    const decryptSecret = (encrypted) => {
-      if (encrypted && encrypted.startsWith('ENC:')) {
-        try {
-          return atob(encrypted.substring(4));
-        } catch (e) {
-          console.error('Falha na descriptografia da Secret:', e);
-          return encrypted;
-        }
-      }
-      return encrypted;
-    };
-
     if (config.MercadoLivreApps && Array.isArray(config.MercadoLivreApps) && config.MercadoLivreApps.length > 0) {
       const app = config.MercadoLivreApps[0]; // Seleciona a primeira aplicação
       config.MercadoLivreAppID = app.AppID;
-      config.MercadoLivreSecret = decryptSecret(app.Secret);
+      config.MercadoLivreSecret = app.Secret;
     }
     // ---------------------------------------
 
@@ -138,6 +155,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     let lastAccessToken = null;
     let createdItemPermalink = null;
     let currentImages = []; // Estado local para as imagens
+    let advByerShip = false;
+    let advFreeShip = false;
+    let advPremium = false;
 
     // Define o valor default do campo Majorar
     const defaultMarkup = config.Majorar !== undefined ? config.Majorar : 85;
@@ -170,12 +190,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (result.MercadoLivreUserID) {
       config.MercadoLivreUserID = result.MercadoLivreUserID;
     }
+    
     if (result.user_product_seller) {
       config.user_product_seller = result.user_product_seller;
     }
 
     // Atualiza visibilidade do campo Família do Produto
-    if (familyNameContainer) {
+    if (!config.user_product_seller) {
+      titleContainer.style.display = !config.user_product_seller ? 'block' : 'none';
+    }
+
+    if (config.user_product_seller) {
       familyNameContainer.style.display = config.user_product_seller ? 'block' : 'none';
     }
 
@@ -184,31 +209,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       lastAccessToken = result.mlAccessToken;
     }
 
-    const loadListingTypes = async (token) => {
-      try {
-
-        const authData = await authenticateMercadoLivre(config);
-        const accessToken = authData.access_token;
-        const userId = authData.user_id;
-        lastAccessToken = accessToken;        
-            
-        // Usa função do helper
-        const listTypes = await getListingTypes(lastAccessToken, config.MercadoLivreAppID);
-        console.log()
-        listingTypeInput.innerHTML = '';
-        listTypes.forEach(type => {
-          const option = document.createElement('option');
-          option.value = type.id;
-          option.textContent = type.name;
-          if (type.id === 'gold_special') option.selected = true; // Default Clássico
-          listingTypeInput.appendChild(option);
-        });
-      } catch (e) {
-        console.error('Erro ao carregar tipos de anúncio', e);
-        // Fallback caso falhe
-        listingTypeInput.innerHTML = '<option value="gold_special">Clássico (Default)</option>';
-      }
-    };
 
     // 3. Obtém os dados (via Scripting ou Storage)
     let data = null;
@@ -217,25 +217,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       // Modo Automação sem aba: Lê do storage
       const storageResult = await chrome.storage.local.get('automation_current_data');
       data = storageResult.automation_current_data;
-
-      const results = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: scrapeProductData,
-        args: [config.wdStructure, config.DescriptionExtractionTerms]
-      }); 
-      
-      if (chrome.runtime.lastError || !results || !results[0]) {
-        statusEl.textContent = 'Erro ao ler página: ' + (chrome.runtime.lastError ? chrome.runtime.lastError.message : 'Sem resultado');
-        return;
-      }
-      data = results[0].result;
-
     } else {
       // Modo Manual: Executa script na aba
+      await getValidToken(config);
       const results = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: scrapeProductData,
-        args: [config.wdStructure, config.DescriptionExtractionTerms]
+        args: [config.wdStructure, config.DescriptionExtractionTerms, config.user_product_seller]
       }); 
       
       if (chrome.runtime.lastError || !results || !results[0]) {
@@ -245,9 +233,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       data = results[0].result;
     }
 
+
     // Bloco de processamento dos dados (comum para ambos os modos)
     (async () => {
-      
       if (data) {
         // 4. Exibe os dados na interface
         currentImages = data.images ? [...data.images] : [];
@@ -260,7 +248,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!imagesContainer) {
           imagesContainer = document.createElement('div');
           imagesContainer.id = 'images-container';
-          cardEl.insertBefore(imagesContainer, priceEl);
+          cardEl.insertBefore(imagesContainer, titleEl);
         }
 
         const renderImages = () => {
@@ -377,7 +365,6 @@ document.addEventListener('DOMContentLoaded', async () => {
               const result = await validateImageDiagnostic(token, url, categoryInput.value.trim());
               if (!result) return false;
 
-              console.log('Diagnóstico da imagem:', result);
               if (result.diagnostics) {
                 // Considera válida se igual a 'empty'
                 return result.diagnostics[0].action === 'empty';
@@ -398,7 +385,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const validImage = currentImages.splice(i, 1)[0];
                 currentImages.unshift(validImage);
                 renderImages();
-                mlStatus.textContent = 'Imagens reordenadas: Imagem principal ajustada.';
+                mlStatus.textContent = 'Imagens reordenadas: Imagem principal selecionada.';
               } else {
                 mlStatus.textContent = 'Imagem principal válida.';
               }
@@ -415,17 +402,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         const saveFormData = () => {
           if (!data.sku) return;
           const draft = {
-            title: titleInput.value,
+            title: config.user_product_seller ? familyNameInput.value : titleInput.value,
             description: descriptionInput.value,
             markup: markupInput.value,
             salePrice: salePriceInput.value,
             salePriceFreeShipping: salePriceFreeShippingInput.value,
             listingTypeId: listingTypeInput.value,
             categoryId: categoryInput.value,
-            pkgHeight: pkgHeightInput.value,
-            pkgWidth: pkgWidthInput.value,
-            pkgLength: pkgLengthInput.value,
-            pkgWeight: pkgWeightInput.value,
             fiscalNcm: document.getElementById('fiscal-ncm').value,
             attributes: {}
           };
@@ -467,7 +450,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
         // Preenche os dados básicos       
-        titleEl.textContent = data.title;
+        //titleEl.textContent = data.title;
         skuEl.textContent = data.sku ? `SKU: ${data.sku}` : '';
         eanEl.textContent = data.ean ? `EAN: ${data.ean}` : '';
         priceEl.textContent = `Valor de Custo: ${data.costValue}`;
@@ -487,7 +470,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         let calculationCount = 0;
         // Lógica de Cálculo do Valor de Venda
         const calculateSalePrice = async () => {
+          let userId = config.MercadoLivreUserID;
+          calculateSellerPackage();
           calculationCount++;
+          window.priceLogsBuffer = []; // Limpa logs anteriores
           if (!btnPostMl.dataset.originalText) {
             btnPostMl.dataset.originalText = btnPostMl.textContent;
           }
@@ -499,77 +485,178 @@ document.addEventListener('DOMContentLoaded', async () => {
               markupInput.value = 0;
             }
 
+
             const costText = data.costValue || '';
             const cleanCost = costText.replace(/[^\d,]/g, '').replace(',', '.');
             const cost = parseFloat(cleanCost);
 
+          const rule = findMarkupRule(cost, config.MarkupRules);
+            let varStepForAjust = rule.stepForAjust;
+          if (rule) {
+            let varStepForAjust = rule.stepForAjust;
+          }
+
             if (!isNaN(cost)) {
               const markup = parseFloat(markupInput.value) || 0;
               const categoryId = categoryInput.value.trim();
-              const listingTypeId = listingTypeInput.value;
+              //const listingTypeId = listingTypeInput.value;
 
-              if (lastAccessToken && categoryId && listingTypeId) {
+              if (lastAccessToken && categoryId) {
+
+                const dimensions = {
+                  height: 0,
+                  width: 0,
+                  length: 0,
+                  weight: 0
+                };
+
+                const parseDim = (val) => {
+                  if (!val) return '';
+                  let num = parseFloat(val.replace(/[^\d.,]/g, '').replace(/,0+/g, ',').replace(',', '.'));
+                  if (isNaN(num)) return '';
+                  if (val.toLowerCase().includes('mm')) num /= 10;
+                  else if (val.toLowerCase().includes('m') && !val.toLowerCase().includes('cm') && !val.toLowerCase().includes('mm')) num *= 100;
+                  return num;
+                };
+
+                const parseWeightG = (val) => {
+                  if (!val) return '';
+                  let num = parseFloat(val.replace(/[^\d.,]/g, '').replace(',', '.'));
+                  if (isNaN(num)) return '';
+
+                  if (val.toLowerCase().includes('kg')) num /= 1000;
+
+                  // Se estiver em grama e com valor inferior a 10, indicio de que deveria ser kilo
+                  if (num < 10 && val.toLowerCase().includes('g') && !val.toLowerCase().includes('kg')) num *= 1000;
+
+                  return num;
+                };
+
+
+                const findKey = (name) => Object.keys(data.specs).find(k => k.toUpperCase() === name);
+
+                const getDimValue = (attrId, specName) => {
+                  const input = document.querySelector(`input[data-id="${attrId}"]`);
+                  //console.log(specName, input ? input : 'Input não encontrado');
+                  if (input && input.value) return input.value;
+                  const key = findKey(specName);
+                  return key ? data.specs[key] : '';
+                };
+
+                //Obtem as dimensões e peso do pacote a ser enviado para o ML, dando prioridade para os campos preenchidos pelo usuário (caso existam), e em seguida, buscando nas especificações do produto
+                dimensions.height = parseDim(getDimValue('SELLER_PACKAGE_HEIGHT', 'ALTURA'));
+                dimensions.width = parseDim(getDimValue('SELLER_PACKAGE_WIDTH', 'LARGURA'));
+                dimensions.length = parseDim(getDimValue('SELLER_PACKAGE_LENGTH', 'COMPRIMENTO'));
+                dimensions.weight = parseWeightG(getDimValue('SELLER_PACKAGE_WEIGHT', 'PESO'));
+
+                const hasDimensions = dimensions.height > 0 && dimensions.width > 0 && dimensions.length > 0 && dimensions.weight > 0;
+
+                const isNewProduct = !(data.mlbCodes && data.mlbCodes.length > 0);
+
+                // Default 50% markup para cálculo inicial
+                let priceForCalculation = cost * 1.5; 
+
+                // CLASSICO - FRETE COMPRADOR
                 try {
-                  const dimensions = {
-                    height: parseFloat(pkgHeightInput.value) || 0,
-                    width: parseFloat(pkgWidthInput.value) || 0,
-                    length: parseFloat(pkgLengthInput.value) || 0,
-                    weight: parseFloat(pkgWeightInput.value) || 0
-                  };
-                  const hasDimensions = dimensions.height > 0 && dimensions.width > 0 && dimensions.length > 0 && dimensions.weight > 0;
-
-                  const isNewProduct = !(data.mlbCodes && data.mlbCodes.length > 0);
-                  let priceForCalculation = cost;
-
-                  // Se for um produto existente, usa o preço de venda atual como base para o recálculo.
-                  if (!isNewProduct) {
-                    const currentSalePriceText = salePriceInput.value.replace(/[^\d,]/g, '').replace(',', '.');
-                    const currentSalePrice = parseFloat(currentSalePriceText);
-                    const currentSalePriceFreeShippingText = salePriceFreeShippingInput.value.replace(/[^\d,]/g, '').replace(',', '.');
-                    const currentSalePriceFreeShipping = parseFloat(currentSalePriceFreeShippingText);
-                    if (!isNaN(currentSalePrice) && currentSalePrice > 0) {
-                      //priceForCalculation = currentSalePrice;
+                  let currentListingType = 'gold_special'
+                  // CLASSICO - Calcula preço com frete pago pelo COMPRADOR
+                  if (rule.gold_special){
+                    const suggestion = await makeTargetPrice(userId, 0, 1, lastAccessToken, priceForCalculation, config.FiscalTotalTax, cost, markup, currentListingType, categoryId, config, hasDimensions ? dimensions : undefined, false, varStepForAjust);
+                    salePriceInput.value = suggestion.newPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                    // Fecha se preço resultar em projuizo
+                    advByerShip = true;
+                    if (suggestion && suggestion.netProfitPercent < 0) {
+                      salePriceInput.value += ' -> PREJUIZO! Não será publicado.';
+                      advByerShip = false;
+                    }else{
+                      //Verifica se o frete para comprador é viável para o produto, caso contrário, desabilita essa opção
+                      //let mandatoryAttributs = hasdimensions ? dimensions : undefined;
+                      //let mandatoryAttributs = getMandatoryAttributes();
+                      //mandatoryAttributs = Object.assign(mandatoryAttributs || {}, getMandatoryAttributes());
+                      //advByerShip = byerCanPayShip(userId, categoryId, suggestion.newPrice, lastAccessToken, currentListingType, mandatoryAttributs, dimensions, familyNameInput.value.trim());
                     }
-                  }
-
-                  // Calcula preço com frete pago pelo COMPRADOR
-                  const suggestion = await makeTargetPrice(lastAccessToken, priceForCalculation, config.FiscalTotalTax, cost, markup, listingTypeId, categoryId, config, hasDimensions ? dimensions : undefined, false, 100);
-                  salePriceInput.value = suggestion.newPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-                  // Fecha se preço resultar em projuizo
-                  let advByerShip = true;
-                  if (suggestion.netProfitPercent < 0) {
+                  }else{
+                    salePriceInput.value = 'Não será publicado. (Regra de markup não permite)';
                     advByerShip = false;
                   }
 
-                  // Calcula preço com frete GRÁTIS para COMPRADOR, pago pelo vendedor (valor do frete já embutido no preço de venda)
-                  const suggestionFreeShip = await makeTargetPrice(lastAccessToken, priceForCalculation, config.FiscalTotalTax, cost, markup, listingTypeId, categoryId, config, hasDimensions ? dimensions : undefined, true, 100);
-                  salePriceFreeShippingInput.value = suggestionFreeShip.newPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-                  let advFreeShip = true;
-                  if (suggestionFreeShip.netProfitPercent < 0) {
-                    advFreeShip = false;
-                  }
-
-                  if (isAutoMode && !advByerShip && !advFreeShip) {
-                    console.log('ERRO', 'O calculo da precificação resultará em PREJUIZO! SKU '+data.sku+' não publicado.');
-                    window.close();
-                  }
-                  else if(!isAutoMode && !advByerShip && !advFreeShip){
-                    alert('*** O calculo da precificação reultou em PREJUIZO! SKU '+data.sku+' não publicado.');
-                    btnPostMl.disabled = true;
+                  if(rule.gold_special && (!isAutoMode && !advByerShip && suggestion && suggestion.netProfitPercent < 0)){
+                      console.log('ERRO', 'O calculo da precificação resultará em PREJUIZO! SKU '+data.sku+' não publicado.');
                   }
 
 
                 } catch (e) {
                   //const salePrice = cost * (1 + markup / 100);
                   salePriceInput.value = 'ERRO'; // salePrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-                  salePriceFreeShippingInput.value = 'ERRO'; //salePrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-                  console.error('Erro ao calcular preço de venda:', e);
+                  console.error('Erro ao calcular preço - CLASSICO - FRETE COMPRADOR:', e);
                 }
+
+                // CLASSICO - FRETE GRATIS PARA COMPRADOR
+                try {
+                  let currentListingType = 'gold_special'
+
+                  // CLASSICO - Calcula preço GRÁTIS para COMPRADOR
+                  if (rule.gold_special_freeship){
+                    const suggestionFreeShip = await makeTargetPrice(userId, 0, 1, lastAccessToken, priceForCalculation, config.FiscalTotalTax, cost, markup, currentListingType, categoryId, config, hasDimensions ? dimensions : undefined, true, varStepForAjust);
+                    salePriceFreeShippingInput.value = suggestionFreeShip.newPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                    advFreeShip = true;
+                    if (suggestionFreeShip && suggestionFreeShip.netProfitPercent < 0) {
+                      salePriceFreeShippingInput.value += ' -> PREJUIZO! Não será publicado.';
+                      advFreeShip = false;
+                    }
+                  }else{
+                    salePriceFreeShippingInput.value = 'Não será publicado. (Regra de markup não permite)';
+                    advFreeShip = false;
+                  }
+
+
+                  if(rule.gold_special_freeship && (!isAutoMode && !advFreeShip && suggestionFreeShip && suggestionFreeShip.netProfitPercent < 0)){
+                    alert('*** O calculo da precificação CLASSICO FRETE GRÁTIS resultou em PREJUIZO! SKU '+data.sku+' não publicado.');
+                    btnPostMl.disabled = !advByerShip && !advFreeShip;
+                  }
+
+                } catch (e) {
+                  //const salePrice = cost * (1 + markup / 100);
+                  salePriceInput.value = 'ERRO'; // salePrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                  console.error('Erro ao calcular preço - CLASSICO - FRETE GRATIS COMPRADOR:', e);
+                }
+
+                // PREMIUM
+                try {
+                  let currentListingType = 'gold_pro'
+
+                  // PREMIUM
+                  if (rule.gold_pro){
+                    const suggestionPremium = await makeTargetPrice(userId, 0, 1, lastAccessToken, priceForCalculation, config.FiscalTotalTax, cost, markup, currentListingType, categoryId, config, hasDimensions ? dimensions : undefined, true, varStepForAjust);
+                    salePricePremiumInput.value = suggestionPremium.newPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                    advPremium = true;
+                    if (suggestionPremium && suggestionPremium.netProfitPercent < 0) {
+                      salePricePremiumInput.value += ' -> PREJUIZO! Não será publicado.';
+                      advPremium = false;
+                    }
+                  }else{
+                    salePricePremiumInput.value = 'Não será publicado. (Regra de markup não permite)';
+                    advPremium = false;
+                  }
+
+                  if(rule.gold_pro && (!isAutoMode && !advPremium && suggestionPremium && suggestionPremium.netProfitPercent < 0)){
+                    alert('*** O calculo da precificação PREMIUM resultou em PREJUIZO! SKU '+data.sku+' não publicado.');
+                    btnPostMl.disabled = !advByerShip && !advFreeShip && !advPremium;
+                  }
+
+
+                } catch (e) {
+                  //const salePrice = cost * (1 + markup / 100);
+                  salePricePremiumInput.value = 'ERRO'; 
+                  console.error('Erro ao calcular preço - PREMIUM:', e);
+                }
+                
               } else {
                 //const salePrice = cost * (1 + markup / 100);
                   salePriceInput.value = 'ERRO'; // salePrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
                   salePriceFreeShippingInput.value = 'ERRO'; //salePrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-                  console.log('ERRO', 'Faltam dados para calcular preço de venda.');
+                  salePricePremiumInput.value = 'ERRO'; 
+                  console.log('ERRO', 'Faltam dados para calcular preços de venda.');
               }
             }
           } finally {
@@ -583,20 +670,37 @@ document.addEventListener('DOMContentLoaded', async () => {
           }
         };
 
+        const calculateSellerPackage = async () => {
+          const packageWeight = document.querySelector('input[data-id="SELLER_PACKAGE_WEIGHT"]');
+          const productWeight = document.querySelector('input[data-id="WEIGHT"]');
+          if (packageWeight && productWeight && productWeight.value) {
+            const valStr = String(productWeight.value);
+            const valNum = parseFloat(valStr.replace(/[^\d.,]/g, '').replace(',', '.'));
+            if (!isNaN(valNum)) {
+               packageWeight.value = (valNum).toFixed(0) + ' g';
+            }
+          }
+        };
+
+        // Preenche o Título editável
+        titleInput.value = data.title || '';
+        if (titleInput.updateCounter) titleInput.updateCounter();
+        popupTitle.textContent = data.originalTitle.trim() || '';
+
+        // Preenche Família do Produto com o Título
+        familyNameInput.value = data.title || '';
+        if (familyNameInput.updateCounter) familyNameInput.updateCounter();
+
+        // Preenche a descrição
+        descriptionInput.value = data.description || '';
+
+        
         // Calcula inicialmente e adiciona listener para recálculo ao alterar a porcentagem
         calculateSalePrice();
         markupInput.addEventListener('input', calculateSalePrice);
         categoryInput.addEventListener('change', calculateSalePrice);
         listingTypeInput.addEventListener('change', calculateSalePrice);
 
-        // Preenche o Título editável
-        titleInput.value = data.title || '';
-
-        // Preenche a descrição
-        descriptionInput.value = data.description || '';
-
-        // Preenche Família do Produto com o Título
-        familyNameInput.value = data.title || '';
 
         // Preenche NCM se encontrado nas especificações
         if (data.specs) {
@@ -628,39 +732,6 @@ document.addEventListener('DOMContentLoaded', async () => {
           }
         }
 
-        // Preenche Dimensões do Pacote se encontrado nas especificações
-        if (data.specs) {
-          const parseDim = (val) => {
-            if (!val) return '';
-            let num = parseFloat(val.replace(/[^\d.,]/g, '').replace(/,0+/g, ',').replace(',', '.'));
-            if (isNaN(num)) return '';
-            if (val.toLowerCase().includes('mm')) num /= 10;
-            else if (val.toLowerCase().includes('m') && !val.toLowerCase().includes('cm') && !val.toLowerCase().includes('mm')) num *= 100;
-            return num;
-          };
-          const parseWeightG = (val) => {
-            if (!val) return '';
-            let num = parseFloat(val.replace(/[^\d.,]/g, '').replace(',', '.'));
-            if (isNaN(num)) return '';
-            if (val.toLowerCase().includes('kg')) num *= 1000;
-            if (num < 10 && val.toLowerCase().includes('g') && !val.toLowerCase().includes('kg')) num *= 1000;
-
-
-            return num;
-          };
-
-          const findKey = (name) => Object.keys(data.specs).find(k => k.toUpperCase() === name);
-          
-          const hKey = findKey('ALTURA');
-          if (hKey) pkgHeightInput.value = parseDim(data.specs[hKey]);
-          const wKey = findKey('LARGURA');
-          if (wKey) pkgWidthInput.value = parseDim(data.specs[wKey]);
-          const lKey = findKey('COMPRIMENTO');
-          if (lKey) pkgLengthInput.value = parseDim(data.specs[lKey]);
-          const wgKey = findKey('PESO');
-          if (wgKey) pkgWeightInput.value = parseWeightG(data.specs[wgKey]);
-        }
-
         // Função para carregar atributos da categoria
         const   loadCategoryAttributes = async (categoryId) => {
           try {
@@ -673,7 +744,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             // Usa função do helper
             const attributes = await getCategoryAttributes(categoryId);
 
-            console.log('Atributos da categoria:', attributes);
+            //console.log('Atributos da categoria:', attributes);
 
             // Filtra atributos obrigatórios (required) e que não são somente leitura
             const requiredAttrsFiltred = attributes.filter(a => a.tags && (a.tags.required || a.tags.catalog_required) && !a.tags.read_only);
@@ -746,6 +817,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
               input.dataset.id = attr.id; // Salva o ID do atributo
 
+              if (attr.id === 'WEIGHT') {
+                input.addEventListener('change', calculateSalePrice);
+              }
+
               input.style.width = '100%';
               input.style.width = input.type === 'checkbox' ? 'auto' : '100%';
               input.style.padding = '5px';
@@ -801,9 +876,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // Procura por mapeamento (agora um array) ou nome igual
                 const specEntry = Object.entries(data.specs).find(([key, value]) => {
                   const mappedIds = config.MercadoLivreAttributesMap && config.MercadoLivreAttributesMap[key];
-                  return (mappedIds && mappedIds.includes(attr.id)) || key.toUpperCase() === attr.name.toUpperCase();
+                  return (mappedIds && mappedIds.find(id => id === attr.id)) || key.toUpperCase() === attr.id.toUpperCase();
                 });
                 if (specEntry) {
+                  if (attr.id === 'SELLER_PACKAGE_WEIGHT' ) {
+                    valueToFill = (specEntry[1].replace('g','').replace('k','')+'g').replace('.',','); //Pacote do vendedor aprox. 10% peso total informado.
+                  }else
                   valueToFill = specEntry[1];
                 }
               }
@@ -863,48 +941,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // Listener para o botão de Predição de Categoria
 
-        // --- Restauração do Draft ---
-        const restoreFormData = async () => {
-          const key = `draft_${data.sku}`;
-          const result = await chrome.storage.local.get([key]);
-          const draft = result[key];
-
-          if (!draft) return;
-
-          if (draft.title) titleInput.value = draft.title;
-          if (draft.description) descriptionInput.value = draft.description;
-          if (draft.markup) {
-            markupInput.value = draft.markup;
-            markupInput.dispatchEvent(new Event('input')); // Recalcula preço base
-          }
-          if (draft.salePrice) salePriceInput.value = draft.salePrice; // Restaura preço manual se houver
-          if (draft.listingTypeId) listingTypeInput.value = draft.listingTypeId;
-          if (draft.pkgHeight) pkgHeightInput.value = draft.pkgHeight;
-          if (draft.pkgWidth) pkgWidthInput.value = draft.pkgWidth;
-          if (draft.pkgLength) pkgLengthInput.value = draft.pkgLength;
-          if (draft.pkgWeight) pkgWeightInput.value = draft.pkgWeight;
-          if (draft.fiscalNcm) document.getElementById('fiscal-ncm').value = draft.fiscalNcm;
-
-          if (draft.categoryId) {
-            // Se a categoria salva for diferente da atual, carrega os atributos
-            if (categoryInput.value !== draft.categoryId) {
-              categoryInput.value = draft.categoryId;
-              await loadCategoryAttributes(draft.categoryId);
-            }
-            // Preenche os atributos dinâmicos
-            if (draft.attributes) {
-              Object.entries(draft.attributes).forEach(([id, val]) => {
-                const input = document.querySelector(`[data-id="${id}"]`);
-                if (input) {
-                  if (input.type === 'checkbox') input.checked = val;
-                  else input.value = val;
-                }
-              });
-            }
-          }
-        };
-
-        //await restoreFormData();
         attachSaveListeners(); // Anexa listeners iniciais
         // ----------------------------
 
@@ -914,7 +950,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           btnPredictCat.disabled = true;
 
           try {
-            const queryTitle = titleInput.value || data.title;
+            
+            const queryTitle = config.user_product_seller ? familyNameInput.value : titleInput.value;
             // Usa função do helper
             const result = await predictCategory(queryTitle);
 
@@ -951,20 +988,12 @@ document.addEventListener('DOMContentLoaded', async () => {
           await predictCategoryOld(true);
         }
 
-        // Carrega tipos de anúncio após a predição
-        loadListingTypes().then(() => {
-          if (lastAccessToken && typeof validateAndReorderImages === 'function') {
-            validateAndReorderImages(lastAccessToken);
-          }
-        });
-
         // Valida imagens após ter os dados necessários
         if (lastAccessToken && typeof validateAndReorderImages === 'function') {
           validateAndReorderImages(lastAccessToken);
         }
 
         // Carrega tipos de anúncio e calcula o preço inicial
-        await loadListingTypes();
         await calculateSalePrice();
 
         
@@ -979,7 +1008,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             
             // Loop de verificação para garantir que o botão esteja habilitado (cálculo de preço finalizado)
             const checkInterval = setInterval(() => {
-              if (!btnPostMl.disabled && categoryInput.value && titleInput.value) {
+              
+              if (!btnPostMl.disabled && categoryInput.value && (config.user_product_seller ? familyNameInput.value : titleInput.value)) {
                 clearInterval(checkInterval);
                 console.log('Automação: Clicando em Cadastrar...');
                 btnPostMl.click();
@@ -988,7 +1018,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // Timeout de segurança (15 segundos)
             setTimeout(() => {
-              if (btnPostMl.style.display !== 'none' && (!categoryInput.value || !titleInput.value || btnPostMl.disabled)) {
+              
+              if (btnPostMl.style.display !== 'none' && (!categoryInput.value || (config.user_product_seller ? !familyNameInput.value : !titleInput.value) || btnPostMl.disabled)) {
                 clearInterval(checkInterval);
                 console.error('Automação: Campos obrigatórios não preenchidos a tempo ou cálculo travado.');
                 chrome.runtime.sendMessage({ 
@@ -1107,9 +1138,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             //alert(JSON.stringify(fiscalPayload));
 
-            // Usa função do helper
-            await sendFiscalInformation(accessToken, fiscalPayload);
-
             // Salva dados fiscais comuns para preenchimento automático futuro
             chrome.storage.local.set({
               savedFiscalData: {
@@ -1118,6 +1146,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 csosn: csosn
               }
             });
+
+            // Usa função do helper
+            await sendFiscalInformation(accessToken, fiscalPayload);
+
+
 
             return true;
           } catch (e) {
@@ -1128,7 +1161,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             // Em modo de automação, não exibe alerta para não travar o fluxo
             if (!isAutoMode) {
-              alert('Erro ao enviar dados fiscais: ' + e.message);
+              // alert('Erro ao enviar dados fiscais: ' + e.message);
             }
             return false;
           }
@@ -1184,10 +1217,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             chrome.storage.local.set({ MercadoLivreUserID: userId });
             config.MercadoLivreUserID = userId;
 
-            //alert(userId);
-            //console.log('UserID do ML:', userId);
-            //console.log('AccessToken do ML:', accessToken);
-
             // Obtém user_product_seller se não estiver definido
             if (!config.user_product_seller) {
               try {
@@ -1211,8 +1240,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             // Prepara o preço (remove R$, pontos e troca vírgula por ponto)
             const priceStr = salePriceInput.value.replace(/[^\d,]/g, '').replace(',', '.');
             const price = parseFloat(priceStr) || 0;
+            const priceFreeShipStr = salePriceFreeShippingInput.value.replace(/[^\d,]/g, '').replace(',', '.');
+            const priceFreeShip = parseFloat(priceFreeShipStr) || 0;
+            const pricePremiumStr = salePricePremiumInput.value.replace(/[^\d,]/g, '').replace(',', '.');
+            const pricePremium = parseFloat(pricePremiumStr) || 0;
 
-            const finalTitle = titleInput.value.trim();
+            const finalTitle = config.user_product_seller ? familyNameInput.value.trim() : titleInput.value.trim();
             if (!finalTitle) {
               alert('O título é obrigatório.');
               mlStatus.textContent = 'Erro: Título obrigatório.';
@@ -1220,8 +1253,9 @@ document.addEventListener('DOMContentLoaded', async () => {
               return;
             }
 
-            if (!config.user_product_seller && finalTitle.length > 60) {
-              alert(`O título possui ${finalTitle.length} caracteres. O máximo permitido é 60.`);
+            let maxLength = config.user_product_seller ? 60 : 60;
+            if (finalTitle.length > maxLength) {
+              alert(`O ${config.user_product_seller ? '"Nome da Família"' : '"Título"'} possui ${finalTitle.length} caracteres. O máximo permitido é ${maxLength}.`);
               mlStatus.textContent = 'Erro: Título muito longo.';
               mlStatus.style.color = 'red';
               return;
@@ -1242,21 +1276,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 attributesMap.set(attributeId, { id: attributeId, value_name: data.sku });
               });
             }
-            if (data.ean) {
-              const cleanEan = data.ean.replace(/\D/g, '');
-              if (!/^(\d{8}|\d{12}|\d{13}|\d{14})$/.test(cleanEan)) {
-                alert(`O GTIN/EAN "${data.ean}" é inválido.\nDeve conter 8, 12, 13 ou 14 dígitos numéricos.`);
-                mlStatus.textContent = 'Erro: GTIN/EAN inválido.';
-                mlStatus.style.color = 'red';
-                return;
-              }
-
-              const key = 'EAN';
-              const attributeIds = (config.MercadoLivreAttributesMap && config.MercadoLivreAttributesMap[key]) ? config.MercadoLivreAttributesMap[key] : [key];
-              attributeIds.forEach(attributeId => {
-                attributesMap.set(attributeId, { id: attributeId, value_name: cleanEan });
-              });
-            }
 
             // 1. Adiciona specs capturadas (base)
             Object.entries(data.specs || {}).forEach(([key, value]) => {
@@ -1266,18 +1285,23 @@ document.addEventListener('DOMContentLoaded', async () => {
               });
             });
 
-            // Adiciona atributos de dimensões do pacote a partir dos inputs editáveis
-            if (pkgHeightInput.value) {
-              attributesMap.set('SELLER_PACKAGE_HEIGHT', { id: 'SELLER_PACKAGE_HEIGHT', value_name: `${Math.ceil(parseFloat(pkgHeightInput.value))} cm` });
-            }
-            if (pkgWidthInput.value) {
-              attributesMap.set('SELLER_PACKAGE_WIDTH', { id: 'SELLER_PACKAGE_WIDTH', value_name: `${Math.ceil(parseFloat(pkgWidthInput.value))} cm` });
-            }
-            if (pkgLengthInput.value) {
-              attributesMap.set('SELLER_PACKAGE_LENGTH', { id: 'SELLER_PACKAGE_LENGTH', value_name: `${Math.ceil(parseFloat(pkgLengthInput.value))} cm` });
-            }
-            if (pkgWeightInput.value) {
-              attributesMap.set('SELLER_PACKAGE_WEIGHT', { id: 'SELLER_PACKAGE_WEIGHT', value_name: `${Math.ceil(parseFloat(pkgWeightInput.value))} g` });
+
+            if (data.ean) {
+
+              const cleanEan = data.ean.replace(/\D/g, '');
+              if (!/^(\d{8}|\d{12}|\d{13}|\d{14})$/.test(cleanEan)) {
+              //  mlStatus.textContent = 'Erro: GTIN/EAN inválido.';
+              //  mlStatus.style.color = 'red';
+                if (!confirm(`O GTIN/EAN "${data.ean}" é inválido.\nDeve conter 8, 12, 13 ou 14 dígitos numéricos. Deseja continuar?`)) {
+                  return;
+                }
+              }
+
+              const key = 'EAN';
+              const attributeIds = (config.MercadoLivreAttributesMap && config.MercadoLivreAttributesMap[key]) ? config.MercadoLivreAttributesMap[key] : [key];
+              attributeIds.forEach(attributeId => {
+                attributesMap.set(attributeId, { id: attributeId, value_name: cleanEan });
+              });
             }
 
             // 2. Adiciona/Sobrescreve com atributos dinâmicos do formulário
@@ -1299,8 +1323,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (input.type === 'checkbox') {
                   attributesMap.set(input.dataset.id, { id: input.dataset.id, value_name: input.checked ? 'Sim' : 'Não' });
                 } else if (input.value.trim()) {
-                  console.log(input.dataset);
-                  if (input.dataset.id === 'SELLER_PACKAGE_WEIGHT' || input.dataset.id === 'WEIGHT') {
+                  if (input.dataset.id === 'WEIGHT') {
+                    attributesMap.set(input.dataset.id, { id: input.dataset.id, value_name: Math.ceil(parseFloat(input.value.trim()))+' g'});
+                  }
+                  else if (input.dataset.id === 'SELLER_PACKAGE_WEIGHT') {
                     attributesMap.set(input.dataset.id, { id: input.dataset.id, value_name: Math.ceil(parseFloat(input.value.trim()))+' g'});
                   } else if (input.dataset.id === 'LENGTH' ||
                       input.dataset.id === 'WIDTH' ||
@@ -1345,18 +1371,65 @@ document.addEventListener('DOMContentLoaded', async () => {
               payload.title = finalTitle;
             }
 
-            console.log(JSON.stringify(payload, null, 2)); //lbetz
-
             // Usa função do helper
             let result;
+            let resultFreeShip;
+            let resultPremium;
+            let itemsId = [];
             if (data.mlbCodes && data.mlbCodes.length > 0) {
               const mlbCode = data.mlbCodes[0];
               mlStatus.textContent = `Atualizando anúncio ${mlbCode}...`;
               result = await putItem(accessToken, config.MercadoLivreAppID, payload, mlbCode);
             } else {
-              result = await postItem(accessToken, config.MercadoLivreAppID, payload);
+              // Envia POST do anuncio CLASSICO com frete PAGO pelo COMPRADOR
+              if (advByerShip) {
+                payload.price = price;
+                payload.listing_type_id = "gold_special";
+                result = await postItem(accessToken, config.MercadoLivreAppID, payload, true, false, isAutoMode, descriptionInput.value);
+                if (result && result.id) {
+                  itemsId.push(result.id);
+                  afterPostItem(result, accessToken, descriptionInput.value, data, config, isAutoMode, btnPostMl, mlStatus, btnRetryDesc, btnRetryFiscal, btnOpenMl);
+                  sendFiscalData(result.id, accessToken);
+                  createdItemPermalink = result.permalink;
+                }
+              }
+              // Envia POST do anuncio CLASSICO com frete GRATIS para COMPRADOR
+              if (advFreeShip) {
+                payload.price = priceFreeShip;
+                payload.listing_type_id = "gold_special";
+                resultFreeShip = await postItem(accessToken, config.MercadoLivreAppID, payload, false, true, isAutoMode, descriptionInput.value);
+                if (resultFreeShip && resultFreeShip.id) {
+                  itemsId.push(resultFreeShip.id);
+                  afterPostItem(resultFreeShip, accessToken, descriptionInput.value, data, config, isAutoMode, btnPostMl, mlStatus, btnRetryDesc, btnRetryFiscal, btnOpenMl);
+                  sendFiscalData(resultFreeShip.id, accessToken);
+                  createdItemPermalink = resultFreeShip.permalink;
+                }
+              }
+              // Envia POST do anuncio PREMIUM
+              if (advPremium) {
+                payload.price = pricePremium;
+                payload.listing_type_id = "gold_pro";
+                resultPremium = await postItem(accessToken, config.MercadoLivreAppID, payload, false, true, isAutoMode, descriptionInput.value);
+                if (resultPremium && resultPremium.id) {
+                  itemsId.push(resultPremium.id);
+                  afterPostItem(resultPremium, accessToken, descriptionInput.value, data, config, isAutoMode, btnPostMl, mlStatus, btnRetryDesc, btnRetryFiscal, btnOpenMl);
+                  sendFiscalData(resultPremium.id, accessToken);
+                  createdItemPermalink = resultPremium.permalink;
+                }              }
+            } 
+
+            if(itemsId.length > 1){
+              mlStatus.textContent = 'Produtos criados (' + itemsId.join(', ') + '). Enviando descrição...';
             }
 
+            // Se em modo de automação e todos os passos foram bem-sucedidos,
+            // notifica o processo principal e fecha esta janela.
+            if (isAutoMode) {
+              chrome.runtime.sendMessage({ action: 'automation_item_complete', status: 'success', itemId: itemsId.join(', ') });
+              window.close();
+            }
+
+/*
             if (result && result.id) {
               const itemId = result.id;
               createdItemPermalink = result.permalink;
@@ -1365,25 +1438,27 @@ document.addEventListener('DOMContentLoaded', async () => {
               // Oculta o botão de cadastro
               btnPostMl.style.display = 'none';
 
-              // Salva no histórico de produtos cadastrados
-              chrome.storage.local.get(['mlRegisteredProducts'], (storageResult) => {
-                const registered = storageResult.mlRegisteredProducts || [];
-                registered.push({
-                  sku: data.sku,
-                  ean: data.ean,
-                  itemId: itemId,
-                  createdAt: new Date().toISOString(),
-                  mainImage: currentImages.length > 0 ? currentImages[0] : null
-                });
-                chrome.storage.local.set({ mlRegisteredProducts: registered });
-              });
 
               mlStatus.textContent = 'Produto criado (' + itemId + '). Enviando descrição...';
               btnRetryDesc.style.display = 'none';
               btnRetryFiscal.style.display = 'none';
               btnOpenMl.style.display = 'none';
 
-              // Passo 2: Envia a descrição separadamente para o endpoint específico
+              // Envia dados fiscais
+              const fiscalSuccess = await sendFiscalData(itemId, accessToken);
+              if (!fiscalSuccess) {
+                const errorMsg = 'Produto criado, mas falha nos dados fiscais.';
+                mlStatus.textContent = errorMsg;
+                mlStatus.style.color = '#e67e22';
+                btnRetryFiscal.style.display = 'block';
+                btnOpenMl.style.display = 'block';
+                if (isAutoMode) {
+                  chrome.runtime.sendMessage({ action: 'automation_item_complete', status: 'error', message: errorMsg });
+                }
+                return; // Finaliza aqui em caso de falha fiscal
+              }
+
+              // Envia a descrição separadamente para o endpoint específico
               if (descriptionInput.value) {
                 try {
                   const method = (data.mlbCodes && data.mlbCodes.length > 0) ? 'PUT' : 'POST';
@@ -1401,54 +1476,30 @@ document.addEventListener('DOMContentLoaded', async () => {
                   }
                   return;
                 }
-              }
 
-              // Passo 3: Envia dados fiscais
-              const fiscalSuccess = await sendFiscalData(itemId, accessToken);
-              if (!fiscalSuccess) {
-                const errorMsg = 'Produto criado, mas falha nos dados fiscais.';
-                mlStatus.textContent = errorMsg;
-                mlStatus.style.color = '#e67e22';
-                btnRetryFiscal.style.display = 'block';
-                btnOpenMl.style.display = 'block';
-                if (isAutoMode) {
-                  chrome.runtime.sendMessage({ action: 'automation_item_complete', status: 'error', message: errorMsg });
-                }
-                return; // Finaliza aqui em caso de falha fiscal
-              }
-
-              // Passo 4: Envia vídeo (se houver)
-              if (data.videoUrl) {
-                mlStatus.textContent = 'Enviando vídeo...';
-                try {
-                  // await postVideoToItem(accessToken, itemId, finalTitle, data.videoUrl);
-                  console.log('Vídeo enviado com sucesso. (Não implementado)');
-                  if (!isAutoMode) {
-                    mlStatus.textContent = 'Vídeo enviado com sucesso! (Não implementado)';
-                  }
-                } catch (vidErr) {
-                  console.error('Erro ao enviar vídeo:', vidErr);
-                  if (!isAutoMode) {
-                    mlStatus.textContent = 'Aviso: Falha ao enviar vídeo.';
-                    alert('Erro ao enviar vídeo: ' + vidErr.message);
+                //Envia vídeo (se houver)
+                if (data.videoUrl) {
+                  mlStatus.textContent = 'Enviando vídeo...';
+                  try {
+                    // await postVideoToItem(accessToken, itemId, finalTitle, data.videoUrl);
+                    console.log('Vídeo enviado com sucesso. (Não implementado)');
+                    if (!isAutoMode) {
+                      mlStatus.textContent = 'Vídeo enviado com sucesso! (Não implementado)';
+                    }
+                  } catch (vidErr) {
+                    console.error('Erro ao enviar vídeo:', vidErr);
+                    if (!isAutoMode) {
+                      mlStatus.textContent = 'Aviso: Falha ao enviar vídeo.';
+                      alert('Erro ao enviar vídeo: ' + vidErr.message);
+                    }
                   }
                 }
+
               }
 
               mlStatus.textContent = 'Produto cadastrado! ID: ' + itemId;
               mlStatus.style.color = 'green';
               btnOpenMl.style.display = 'block';
-
-              // Remove da lista de erros se existir (Sucesso confirmado)
-              if (data.url) {
-                chrome.storage.local.get(['automationFailedUrls'], (res) => {
-                  let failed = res.automationFailedUrls || [];
-                  if (failed.includes(data.url)) {
-                    failed = failed.filter(u => u !== data.url);
-                    chrome.storage.local.set({ automationFailedUrls: failed });
-                  }
-                });
-              }
 
               // Se em modo de automação e todos os passos foram bem-sucedidos,
               // notifica o processo principal e fecha esta janela.
@@ -1457,6 +1508,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 window.close();
               }
             }
+*/
+
           } catch (err) {
             mlStatus.textContent = 'Erro: ' + err;
             mlStatus.style.color = 'red';
@@ -1469,7 +1522,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
 
         // Exibe Especificações Técnicas
-        specsContainer.style.display = 'block';
+        // specsContainer.style.display = 'block';
         if (data.specs && Object.keys(data.specs).length > 0) {
           specsTableBody.innerHTML = '';
           for (const [key, value] of Object.entries(data.specs)) {
@@ -1486,12 +1539,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // 5. Armazena em memória (storage local) para uso futuro (API)
         chrome.storage.local.set({ 'lastScrapedProduct': data }, () => {
-          console.log('Produto salvo em memória:', data);
+        // console.log('Produto salvo em memória:', data);
         });
       } else {
         statusEl.textContent = 'Não foi possível identificar os dados do produto.';
         if (isAutoMode) {
-          window.close();
+          chrome.runtime.sendMessage({ action: 'automation_item_complete', status: 'error', message: 'Não foi possível identificar os dados do produto.' });
+          if (!adjustPhotos) window.close();
         }
       }
     })();
@@ -1512,7 +1566,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 /**
  * Função executada no contexto da página (DOM)
  */
-async function scrapeProductData(structure, descriptionExtractionTerms) {
+async function scrapeProductData(structure, descriptionExtractionTerms, user_product_seller) {
+
   // Define o escopo de busca (Container ou Documento inteiro)
   const root = structure.ContainerSelector ? document.querySelector(structure.ContainerSelector) : document;
 
@@ -1522,6 +1577,7 @@ async function scrapeProductData(structure, descriptionExtractionTerms) {
   // Tenta localizar o título
   // Usa h2 com a classe configurada, ou fallback para h1, ou title da página
   let title = document.title;
+  let originalTitle = document.title;
   const titleNode = root.querySelector(`h2.${structure.TitleClassname}`) || root.querySelector('h1');
   if (titleNode) title = titleNode.innerText.trim();
 
@@ -1587,14 +1643,20 @@ async function scrapeProductData(structure, descriptionExtractionTerms) {
             const key = ps[0].innerText.trim();
             let value = ps[1].innerText.trim();
 
-            if (['ALTURA', 'LARGURA', 'COMPRIMENTO'].includes(key.toUpperCase())) {
-              value = value.replace(/[^\d.,]/g, '');
-            }
-
-            if (key.toUpperCase() === 'PESO' && value.startsWith('0,') && value.endsWith('g')) {
+            if (key.toUpperCase() === 'PESO') {
               let weight = parseFloat(value.replace(/[^\d,]/g, '').replace(',', '.'));
-              if (!isNaN(weight)) {
-                value = (weight * 1000) + ' g';
+              if (value.startsWith('0,') && value.toLowerCase().includes('g') && !value.toLowerCase().includes('kg')){
+                //Começar com "0," e em gramas (g) é indicio de que o pesso foi informado em fração de Kilo
+                value = (weight * 1000)
+              }else if (value.toLowerCase().includes('kg')){
+                //Se valor numerico for maior que 100 (k), indicio de que deveria ser grama
+                if (weight > 100) {
+                  value = (weight / 1000)
+                }else{
+                //Se Kilo, converte para grama
+                value = (weight * 1000);
+                }
+
               }
               console.log('Peso convertido para gramas: ', value);
             }
@@ -1621,6 +1683,37 @@ async function scrapeProductData(structure, descriptionExtractionTerms) {
     });
   }
 
+  // Rotina para extrair Dimensões da descrição
+  if (description) {
+    const lines = description.split('\n');
+    for (const line of lines) {
+      if (/Dimensões\s*:/i.test(line)) {
+        const extractDim = (text, keyword) => {
+          // Tenta padrão "Altura: 10" ou "Altura 10"
+          let regex = new RegExp(`${keyword}\\s*[:]?\\s*([\\d.,]+)`, 'i');
+          let match = text.match(regex);
+          if (match) return match[1]+'cm';
+
+          // Tenta padrão "10 cm Altura" ou "10 cm (Altura)"
+          regex = new RegExp(`([\\d.,]+)\\s*(?:cm|mm|m)?\\s*\\(?${keyword}\\)?`, 'i');
+          match = text.match(regex);
+          return match ? match[1]+'cm' : null;
+        };
+
+        const alt = extractDim(line, 'Altura');
+        const larg = extractDim(line, 'Largura');
+        const comp = extractDim(line, 'Comprimento');
+
+        if (alt) specs['PRODUTO_ALTURA'] = alt;
+        if (larg) specs['PRODUTO_LARGURA'] = larg;
+        if (comp) specs['PRODUTO_COMPRIMENTO'] = comp;
+
+        console.log('Dimensões extraídas:', { alt, larg, comp });
+        console.log('Dimensões Specs:', specs);
+      }
+    }
+  }
+
   // Verifica se o conteudo do atributo "COR" está contido no Titulo e remove
   if (specs['COR']) {
     const colorVal = specs['COR'];
@@ -1631,9 +1724,13 @@ async function scrapeProductData(structure, descriptionExtractionTerms) {
   }
 
   // Verifica se o titulo possui mais de 60 caracteres e remove do final
-  while (title.length > 60) {
+  let sizeLimit = 60;
+  while (title.length > sizeLimit || title.endsWith(' ') || title.endsWith('-')) {
     title = title.slice(0, -1);
   }
+
+  // Remove a palavra "KIT ", para que o ML não altera as dimensões e peso da SELLER_PACKAGE_*
+  title = title.replace('KIT ', '').replace('Kit ', '').replace('kit ', '');
 
   // Localiza todas as imagens que terminam com -sm.jpg e converte para -xl.jpg
   const images = [];
@@ -1675,6 +1772,7 @@ async function scrapeProductData(structure, descriptionExtractionTerms) {
   }
 
   return {
+    originalTitle,
     title,
     costValue,
     sku,
@@ -1687,4 +1785,24 @@ async function scrapeProductData(structure, descriptionExtractionTerms) {
     url: window.location.href,
     scrapedAt: new Date().toISOString()
   };
+}
+
+/**
+ * Lê os campos dos atributos obrigatórios do popup e retorna um JSON com nome (ID) e valor.
+ * @returns {Object} Objeto com os atributos obrigatórios preenchidos.
+ */
+function getMandatoryAttributes() {
+  const container = document.getElementById('dynamic-attributes');
+  const data = {};
+
+  if (container) {
+    const inputs = container.querySelectorAll('input, select');
+    inputs.forEach(input => {
+      if (input.dataset.id) {
+        data[input.dataset.id] = input.type === 'checkbox' ? (input.checked ? 'Sim' : 'Não') : input.value;
+      }
+    });
+  }
+
+  return data;
 }

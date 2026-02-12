@@ -1,5 +1,6 @@
 {
   "ApiGatewayEndpoint": "https://cjrz08t0ac.execute-api.us-east-1.amazonaws.com/prod/register",
+  "ItemRegisterMLEndpoint": "https://cjrz08t0ac.execute-api.us-east-1.amazonaws.com/prod/item/register",
   "UpDropEmail": "",
   "wdStructure": {
     "urlPattern": "/catalog/",
@@ -25,6 +26,10 @@
     "LARGURA": ["SELLER_PACKAGE_WIDTH"],
     "COMPRIMENTO": ["SELLER_PACKAGE_LENGTH"],
     "PESO": ["SELLER_PACKAGE_WEIGHT"],
+    "PRODUTO_ALTURA": ["HEIGHT"],
+    "PRODUTO_LARGURA": ["WIDTH"],
+    "PRODUTO_COMPRIMENTO": ["LENGTH"],
+    "PRODUTO_PESO": ["WEIGHT"],
     "INMETRO": ["INMETRO_CERTIFICATION_REGISTRATION_NUMBER"],
     "COMPOSIÇÃO": ["MATERIAL", "MODEL"],
     "MATERIAL": ["MATERIAL"],
@@ -36,14 +41,13 @@
   "FiscalTotalTax": 7,
     "DescriptionExtractionTerms": ["INMETRO", "COR", "COMPOSIÇÃO", "MATERIAL", "MODELO", "TIPO", "ALCANCE"],
   "MarkupRules": [
-    { "min": 0, "max": 999999, "percentage": 230, "profitPercent": 10 },
-    { "min": 0, "max": 10, "percentage": 230, "profitPercent": 40 },
-    { "min": 10, "max": 15, "percentage": 210, "profitPercent": 30 },
-    { "min": 15, "max": 30, "percentage": 150, "profitPercent": 20 },
-    { "min": 30, "max": 50, "percentage": 110, "profitPercent": 10 },
-    { "min": 50, "max": 150, "percentage": 100, "profitPercent": 10 },
-    { "min": 150, "max": 300, "percentage": 95, "profitPercent": 10 },
-    { "min": 300, "max": 600, "percentage": 90, "profitPercent": 15 },
-    { "min": 600, "max": 999999, "percentage": 87, "profitPercent": 20 }
+    { "min": 0, "max": 20, "stepForAjust": 0.7, "profitPercent": 15, "gold_special": true, "gold_special_freeship": false, "gold_pro": false },
+    { "min": 20, "max": 50, "stepForAjust": 0.9, "profitPercent": 13, "gold_special": true, "gold_special_freeship": true, "gold_pro": false },
+    { "min": 50, "max": 150, "stepForAjust": 3.5, "profitPercent": 10, "gold_special": true, "gold_special_freeship": true, "gold_pro": true },
+    { "min": 150, "max": 300, "stepForAjust": 1.5, "profitPercent": 11, "gold_special": true, "gold_special_freeship": true, "gold_pro": true },
+    { "min": 300, "max": 600, "stepForAjust": 4.5, "profitPercent": 12, "gold_special": true, "gold_special_freeship": true, "gold_pro": true },
+    { "min": 600, "max": 1000, "stepForAjust": 11, "profitPercent": 13, "gold_special": true, "gold_special_freeship": true, "gold_pro": true },
+    { "min": 1000, "max": 2000, "stepForAjust": 60, "profitPercent": 13, "gold_special": true, "gold_special_freeship": true, "gold_pro": true },
+    { "min": 2000, "max": 999999, "stepForAjust": 110, "profitPercent": 13, "gold_special": true, "gold_special_freeship": true, "gold_pro": true }
   ]
 }

@@ -6,6 +6,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const btnStop = document.getElementById('btn-stop');
   const statusEl = document.getElementById('status');
   const syncIntervalInput = document.getElementById('sync-interval');
+  const excludeAdsInput = document.getElementById('chk-exclude-ads');
   const btnClose = document.getElementById('btn-close-window');
   const btnBackMenu = document.getElementById('btn-back-menu');
 
@@ -220,31 +221,30 @@ document.addEventListener('DOMContentLoaded', async () => {
           const config = await cfgResponse.json();
           const token = await getValidToken(config);
 
+
           // Utiliza PUT para atualização conforme padrão da API do Mercado Livre
           // Usa função do helper
           const resData = await updateItemQuantity(token, message.adsId, message.stock);
 
           console.log('Resposta da atualização do item:', resData);
-          
-          statusEl.value = `[OK] Item ${message.adsId}: Atualizado (Estoque: ${message.stock}).\n` + statusEl.value;
-          if (isSyncing) saveState();
 
-          // Atualiza o histórico com o novo estoque
-          const storageRes = await chrome.storage.local.get(['mlRegisteredProducts']);
-          let registered = storageRes.mlRegisteredProducts || [];
-          const index = registered.findIndex(p => p.itemId === message.adsId);
-          
-          if (index !== -1) {
-            registered[index].lastStock = message.stock;
-            registered[index].lastStockUpdate = new Date().toISOString();
-            await chrome.storage.local.set({ mlRegisteredProducts: registered });
+          // Verifica se houve erro (ML retorna error ou message em caso de falha)
+          if (resData && (resData.error || (resData.message && resData.message.includes('status:closed')))) {
+            const errorMsg = resData.message || resData.error || 'Erro desconhecido';
+            statusEl.value = `[ERRO] Item ${message.adsId}: ${errorMsg}\n` + statusEl.value;
+            sendResponse({ success: false, error: errorMsg });
+          } else {
+            // Sucesso (Objeto do item retornado sem erros)
+            statusEl.value = `[OK] Item ${message.adsId}: Atualizado (Estoque: ${message.stock}).\n` + statusEl.value;
+            if (isSyncing) saveState();
+            sendResponse({ success: true, data: resData });
           }
 
-          sendResponse({ success: true, data: resData });
 
         } catch (error) {
           console.error('Erro de rede no envio do item:', error);
           statusEl.value = `[ERRO] Item ${message.adsId}: ${error.message}\n` + statusEl.value;
+
           if (isSyncing) saveState();
           sendResponse({ success: false, error: error.toString() });
         }
@@ -270,9 +270,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       // Obtém token válido (autentica se necessário)
       const token = await getValidToken(config);
 
+      const excludeAds = excludeAdsInput ? excludeAdsInput.checked : false;
+
       chrome.scripting.executeScript({
         target: { tabId: tabId },
-        func: async (accessToken) => {
+        func: async (token, excludeAds) => {
           const sleep = (ms) => new Promise(r => setTimeout(r, ms));
           const result = {};
           let pageIndex = 1;
@@ -282,74 +284,91 @@ document.addEventListener('DOMContentLoaded', async () => {
 
           const updateItem = async (item) => {
             // Envia para o popup processar (bypass CORS)
-            await new Promise(resolve => {
+            return new Promise(resolve => {
               chrome.runtime.sendMessage({
                 action: 'update_item',
                 adsId: item.adsId,
                 stock: item.stock
-              }, () => resolve());
+              }, (response) => resolve(response));
             });
           };
 
           console.log("Iniciando navegação e coleta de dados...");
 
+          // Clica no botão da página "1" antes de atualizar
+          const navButtons = Array.from(document.querySelectorAll('button'));
+          const pageOneBtn = navButtons.find(b => b.textContent.trim() === '1');
+          if (pageOneBtn && !pageOneBtn.disabled) {
+            pageOneBtn.click();
+            await sleep(3000); // Aguarda carregamento da página
+          }
+
           // Clica no botão "Atualizar" antes de iniciar o processamento
           const refreshBtn = document.querySelector('[aria-label="Atualizar"]');
-          const firstPageBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === '1');
           if (refreshBtn) {
-            if (firstPageBtn && !firstPageBtn.disabled) {
-               firstPageBtn.click(); //Volta para a primeira página antes de atualizar
-               await sleep(3000);
-            }
             refreshBtn.click();
             await sleep(3000); // Aguarda atualização da página
           }
 
           console.log("Carregando página 1...");
 
-          // Clica no botão da página "1" antes de atualizar
-          const navButtons = Array.from(document.querySelector('button'));
-          const pageOneBtn = navButtons.find(b => b.textContent.trim() === '1');
-          if (pageOneBtn) {
-            pageOneBtn.click();
-            await sleep(3000); // Aguarda carregamento da página
-          }
+          // Aguardando montagem dos botões de navegação
+          //while (!document.querySelector('button').find(b => b.textContent.trim() === '1')) {
+          //  await sleep(2000);
+          //}
 
           console.log("Iniciando processamento das páginas...");
 
           while (hasNext) {
             console.log(`Processando página ${pageIndex}...`);
-																																  
 
             // 1. e 2. Iterar sobre os anúncios, clicar em "Mapeado" e coletar dados
-            const ads = document.querySelectorAll('.css-129fnag');
+            const ads = Array.from(document.querySelectorAll('.css-129fnag, .css-1gw9z22'));
 
             console.log(`${ads.length} anúncios na página ${pageIndex}.`);
+
+            let isAdvExcluded = false;
             
             for (const ad of ads) {
-              // Clicar no botão "Mapeado" específico deste anúncio
-              const spans = Array.from(ad.querySelectorAll('span'));
-              
-              if (spans.some(s => s.textContent.trim() === 'Não Mapeado')) continue;
-																  
-									  
 
-																			 
-																																												   
-						  
-				  
-
-              const expandBtn = spans.find(s => s.textContent.trim() === 'Mapeado');
-              if (expandBtn) {
-                expandBtn.click();
-                await sleep(1000); // Aguarda a renderização dos detalhes
-              }
+              ad.scrollIntoView({ behavior: "smooth", block: "center" });
 
               // Extrair Código MLB
               const mlbMatch = ad.textContent.match(/MLB[^\s-]+/);
               if (!mlbMatch) continue;
-																																					   
               const mlbCode = mlbMatch[0];
+
+              // Clicar no botão "Mapeado" específico deste anúncio
+              const spans = Array.from(ad.querySelectorAll('span'));
+              
+              if (spans.some(s => s.textContent.trim().toUpperCase() === 'NÃO MAPEADO')){
+                if (excludeAds) {
+                  // Exclusão de anúncios NAO MAPEADOS
+                  // Busca o botão para abrir o menu do produto em processamento.
+                  // Clica para abrir
+                  const menuBtn = ad.querySelector('[id^="menu-button-"]');
+                  if (menuBtn) {
+                    menuBtn.click();
+                    await sleep(3000);
+                    // Procura pela opção "Excluir anúncio"
+                    // Clica para efetivar a exclusão
+                    const btnAdvDelete = Array.from(ad.querySelectorAll('button')).find(btn => btn.textContent.trim() === "Excluir anúncio");
+                    if (btnAdvDelete) {
+                      console.log('Anúncio Wedrop Excluido : ', mlbCode, ' - Não existe no Mercado Livre.');
+                      isAdvExcluded = true;
+                      btnAdvDelete.click();
+                      break;
+                    }
+                  }
+                }
+                continue;
+              } 
+
+              const expandBtn = spans.find(s => s.textContent.trim().toUpperCase() === 'MAPEADO');
+              if (expandBtn) {
+                expandBtn.click();
+                await sleep(2000); // Aguarda a renderização dos detalhes
+              }
 
               // Localizar "Atualmente mapeado:"
               const walker = document.createTreeWalker(ad, NodeFilter.SHOW_TEXT, null, false);
@@ -359,7 +378,6 @@ document.addEventListener('DOMContentLoaded', async () => {
               while (node = walker.nextNode()) {
                 if (node.nodeValue.includes("Atualmente mapeado:")) {
                   targetElement = node.parentElement;
-																																											   
                   break;
                 }
               }
@@ -380,8 +398,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
 
                 if (finalContent) {
-																																				
-							 
+
                   let stockVal = 0;
                   if (finalContent.includes("Sem estoque")) {
                     stockVal = 0;
@@ -392,10 +409,34 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
 																																				  
                   }
-                  
                   if (!result[mlbCode]) {
                     const itemData = { adsId: mlbCode, stock: stockVal };
                     result[mlbCode] = itemData;
+
+                    //const currentStockPositionML = await getItemDetails(token, mlbCode); // Função para obter detalhes do item, incluindo estoque atual
+                    //if(currentStockPositionML){
+                    //  console.log(`Item ${mlbCode} - Estoque Atual no ML: ${currentStockPositionML.available_quantity}, Estoque Extraído: ${stockVal}`);
+                    //}                    
+                    const response = await updateItem(itemData);
+
+                    if (excludeAds && response && response.error && (response.error.includes('status:closed') || response.error.includes('status:inactive'))) {
+                      const menuBtn = ad.querySelector('[id^="menu-button-"]');
+                      if (menuBtn) {
+                        menuBtn.click();
+                        await sleep(1000);
+                        const btnAdvDelete = Array.from(ad.querySelectorAll('button')).find(btn => btn.textContent.trim() === "Excluir anúncio");
+                        if (btnAdvDelete) {
+                          console.log('Anúncio Wedrop Excluido : ', mlbCode, ' - Encerrado no Mercado Livre.');
+                          isAdvExcluded = true;
+                          btnAdvDelete.click();
+                          await sleep(2000);
+                          if (refreshBtn) refreshBtn.click();
+                          await sleep(2000);
+                        }
+                      }
+                    }
+
+                    await sleep(1000); // Delay para evitar erro "too many requests"
                   }
 						
 																																													
@@ -412,28 +453,25 @@ document.addEventListener('DOMContentLoaded', async () => {
               return txt === '>' || aria.includes('next') || aria.includes('próxim');
             });
 
-            if (nextBtn && !nextBtn.disabled) {
-              nextBtn.click();
-              await sleep(3000); // Aguarda carregamento
-              pageIndex++;
-            } else {
-			  
-              hasNext = false;
+            // Muda de Pagina somente se não houve exclusão, visando continuar a processar a mesma página.
+            if (!isAdvExcluded){
+              if (nextBtn && !nextBtn.disabled) {
+                nextBtn.click();
+                await sleep(3000); // Aguarda carregamento
+                hasNext = true;
+                pageIndex++;
+              } else {
+          
+                hasNext = false;
+              }
             }
           }
 
-          // Ordena os produtos do menor para o maior estoque
-          const sortedItems = Object.values(result).sort((a, b) => a.stock - b.stock);
+          return result;
 
-          for (const item of sortedItems) {
-            await updateItem(item);
-            await sleep(1000); // Delay para evitar erro "too many requests"
-          }
-
-          return sortedItems;
         },
-        args: [token]
-      }, (results) => {
+        args: [token, excludeAds]
+      }, (results, isAdvExcluded) => {
         if (chrome.runtime.lastError) {
           console.error(chrome.runtime.lastError);
           statusEl.value = "Erro ao sincronizar.\n" + statusEl.value;
@@ -447,7 +485,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         
         // Lógica de Reexecução
         if (isSyncing) {
-          const intervalMin = parseInt(syncIntervalInput.value) || 30;
+          //if(isAdvExcluded){
+          // const intervalMin = 0.001; // 1 segundo para casos de exclusão
+          //}else{
+          const intervalMin = 60; //2 minutos
+          //const intervalMin = parseInt(syncIntervalInput.value) || 30;
+          //}
+          //alert(intervalMin);
           const ms = intervalMin * 60 * 1000;
           const nextRun = new Date(Date.now() + ms);
           const nextRunTs = Date.now() + ms;

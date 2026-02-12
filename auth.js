@@ -42,6 +42,34 @@ async function getValidToken(config) {
   if (token) {
     const isValid = await validateToken(token);
     if (isValid) {
+
+            // Obtém user_product_seller se não estiver definido
+            if (!config.user_product_seller) {
+              try {
+
+            // Recupera UserID do storage (salvo pelo getValidToken/authenticate)
+            const userId = (await chrome.storage.local.get(['MercadoLivreUserID'])).MercadoLivreUserID || config.MercadoLivreUserID;
+
+            // Grava User_ID no storage (simulando gravação no wdConfig.json)
+            chrome.storage.local.set({ MercadoLivreUserID: userId });
+            config.MercadoLivreUserID = userId;
+
+                const userData = await getUserDetails(config.MercadoLivreUserID, token);
+                // Verifica se a tag 'user_product_seller' existe no array de tags do usuário
+                const hasTag = userData.tags && userData.tags.includes('user_product_seller');
+                
+                //if (hasTag) {
+                  config.user_product_seller = true; // Marca como ativo
+                  chrome.storage.local.set({ user_product_seller: hasTag });
+                //}
+
+                chrome.storage.local.set({ userDataML: userData });
+
+              } catch (err) {
+                console.error('Erro ao obter dados do usuário:', err);
+              }
+            }
+
       return token;
     }
     console.warn("Token inválido ou expirado. Iniciando renovação...");
@@ -65,12 +93,15 @@ async function validateToken(token) {
 }
 
 function authenticateMercadoLivre(config) {
+
+  console.log("Iniciando autenticação do Mercado Livre...");
   ensureAuthCredentials(config);
 
   return new Promise((resolve, reject) => {
     const redirectUri = chrome.identity.getRedirectURL();
     const authUrl = `https://auth.mercadolivre.com.br/authorization?response_type=code&client_id=${config.MercadoLivreAppID}&redirect_uri=${encodeURIComponent(redirectUri)}`;
 
+    console.log("Abrindo tela de autenticação...");
     chrome.identity.launchWebAuthFlow(
       {
         url: authUrl,
@@ -97,7 +128,7 @@ function authenticateMercadoLivre(config) {
             body: new URLSearchParams({
               grant_type: 'authorization_code',
               client_id: config.MercadoLivreAppID,
-              client_secret: config.MercadoLivreSecret,
+              client_secret: decryptSecret(config.MercadoLivreSecret),
               code: code,
               redirect_uri: redirectUri
             })
@@ -123,3 +154,17 @@ function authenticateMercadoLivre(config) {
     );
   });
 }
+
+    // --- Lógica de Segurança e Multi-App ---
+    // Função para descriptografar a Secret (Exemplo usando Base64)
+    const decryptSecret = (encrypted) => {
+      if (encrypted && encrypted.startsWith('ENC:')) {
+        try {
+          return atob(encrypted.substring(4));
+        } catch (e) {
+          console.error('Falha na descriptografia da Secret:', e);
+          return encrypted;
+        }
+      }
+      return encrypted;
+    };

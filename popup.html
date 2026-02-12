@@ -114,8 +114,10 @@
 
   <!-- Tab Content: Automação -->
   <div id="automation-tab" class="tab-content active">
+
+
     <!-- Container Padrão -->
-    <div id="default-container">
+    <div id="default-container" style="display: none;">
       <button id="btn-extract">Capturar Produtos</button>
       <div id="result-container">
         <div id="status" class="count"></div>
@@ -124,24 +126,28 @@
     </div>
 
     <!-- Container de Automação -->
-    <div id="automation-container">
+    <div id="automation-container" >
       <p id="auto-status">Aguardando carregamento da lista...</p>
-      <div id="auto-controls" style="display: none;">
+      <div id="auto-controls" style="display: block;">
         <label style="font-size: 12px; display: flex; align-items: center; margin-bottom: 8px; cursor: pointer; color: #333;">
           <input type="checkbox" id="chk-adjust-photos" style="margin-right: 5px;"> Ajustar fotos antes do envio.
         </label>
 
-        <div style="margin-top: 10px; margin-bottom: 5px; font-weight: bold; font-size: 12px;">Ao Incluir novos produtos:</div>
+        <div style="margin-top: 10px; margin-bottom: 5px; font-weight: bold; font-size: 12px;">Ao INCLUIR produtos:</div>
 
         <label style="font-size: 12px; display: flex; align-items: center; margin-bottom: 8px; cursor: pointer; color: #333;">
-          <input type="checkbox" checked disabled id="chk-new-buyer-shipping" style="margin-right: 5px;"> Criar Anuncios Com frete pago pelo COMPRADOR
+          <input type="checkbox" checked disabled id="chk-new-buyer-shipping" style="margin-right: 5px;"> CLASSICO frete pago pelo COMPRADOR
         </label>
 
         <label style="font-size: 12px; display: flex; align-items: center; margin-bottom: 4px; cursor: pointer; color: #333;">
-          <input type="checkbox" id="chk-new-free-shipping" style="margin-right: 5px;"> Criar Anuncios Com frete grátis pago pelo VENDEDOR
+          <input type="checkbox" id="chk-new-free-shipping" style="margin-right: 5px;"> CLASSICO Com grátis pago pelo VENDEDOR
         </label>
 
-        <div style="margin-top: 10px; margin-bottom: 5px; font-weight: bold; font-size: 12px;">Ao atualizar produtos já cadastrados:</div>
+        <label style="font-size: 12px; display: flex; align-items: center; margin-bottom: 4px; cursor: pointer; color: #333;">
+          <input type="checkbox" id="chk-new-premium" style="margin-right: 5px;"> PREMIUM
+        </label>
+
+        <div style="margin-top: 10px; margin-bottom: 5px; font-weight: bold; font-size: 12px;">Ao ATUALIZAR produtos já cadastrados:</div>
         <label style="font-size: 12px; display: flex; align-items: center; margin-bottom: 4px; cursor: pointer; color: #333;">
           <input type="checkbox" id="chk-update-price" style="margin-right: 5px;"> Preço de Venda
         </label>
